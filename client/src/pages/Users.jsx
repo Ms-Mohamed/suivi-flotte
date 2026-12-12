@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useApp } from '../App.jsx';
 import { Modal, Spinner, useToast } from '../components.jsx';
 import { ROLE_LABEL } from '../format.js';
+import { RefSelect, REFS, idOf } from '../crud.jsx';
 
 export default function Users() {
   const [users, setUsers] = useState(null);
@@ -58,11 +59,11 @@ export default function Users() {
 
 function UserForm({ u, isMe, onClose, onSaved }) {
   const edit = !!u.id;
-  const [f, setF] = useState({ email: u.email || '', nom: u.nom || '', role: u.role, actif: u.actif !== false, password: '' });
+  const [f, setF] = useState({ email: u.email || '', nom: u.nom || '', role: u.role, actif: u.actif !== false, password: '', employe: idOf(u.employe) });
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const toast = useToast();
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
-    const body = { nom: f.nom, role: f.role, actif: f.actif, ...(edit ? {} : { email: f.email }), ...(f.password ? { password: f.password } : {}) };
+    const body = { nom: f.nom, role: f.role, actif: f.actif, employe: f.role === 'chauffeur' ? f.employe || null : null, ...(edit ? {} : { email: f.email }), ...(f.password ? { password: f.password } : {}) };
     try { await api(edit ? `/users/${u.id}` : '/users', { method: edit ? 'PUT' : 'POST', body }); toast(edit ? 'Compte modifié' : 'Compte créé'); onSaved(); }
     catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
@@ -73,9 +74,10 @@ function UserForm({ u, isMe, onClose, onSaved }) {
         <label className="field"><span>Email (identifiant de connexion)</span><input type="email" required disabled={edit} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
         <label className="field"><span>Rôle</span>
           <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
-            <option value="saisie">Saisie</option><option value="lecture">Lecture seule</option><option value="admin">Administrateur</option>
+            <option value="saisie">Saisie</option><option value="lecture">Lecture seule</option><option value="admin">Administrateur</option><option value="chauffeur">{ROLE_LABEL.chauffeur}</option>
           </select>
         </label>
+        {f.role === 'chauffeur' && <label className="field"><span>{ROLE_LABEL.chauffeur} — {ROLE_LABEL.employe}</span><RefSelect url={REFS.employes.url} label={REFS.employes.label} value={f.employe} onChange={(v) => setF({ ...f, employe: v })} /></label>}
         <label className="field"><span>{edit ? 'Nouveau mot de passe (laisser vide pour ne pas changer)' : 'Mot de passe (8 caractères minimum)'}</span>
           <input type="password" autoComplete="new-password" minLength={8} required={!edit} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
         {edit && !isMe && <label className="check"><input type="checkbox" checked={f.actif} onChange={(e) => setF({ ...f, actif: e.target.checked })} />Compte actif (décochez pour bloquer la connexion)</label>}

@@ -24,11 +24,11 @@ export async function requireAuth(req, res, next) {
   } catch { res.status(401).json({ error: 'Session expirée, reconnectez-vous' }); }
 }
 
-export const ROLES = ['admin', 'saisie', 'lecture'];
+export const ROLES = ['admin', 'saisie', 'lecture', 'chauffeur'];
 /** Autorise uniquement les rôles listés (admin toujours autorisé). */
 export const requireRole = (...allowed) => (req, res, next) =>
   (req.user && (req.user.role === 'admin' || allowed.includes(req.user.role)) ? next() : res.status(403).json({ error: "Droits insuffisants pour cette action" }));
-export const publicUser = (u) => ({ id: u._id, email: u.email, nom: u.nom, role: u.role, actif: u.actif !== false });
+export const publicUser = (u) => ({ id: u._id, email: u.email, nom: u.nom, role: u.role, actif: u.actif !== false, employe: u.employe || null });
 
 /** Crée le compte gestionnaire au premier démarrage (variables ADMIN_EMAIL / ADMIN_PASSWORD). */
 export async function ensureAdmin() {

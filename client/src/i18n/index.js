@@ -82,10 +82,12 @@ function doRun(run) {
   }
   run.forEach((x, i) => { const f = frs[i]; if (!f || !f.trim()) { if (isMine(x)) write(x, f, f); return; } const t = tr(f); if (t !== x.nodeValue) write(x, f, t); });
 }
-function doText(n) { const p = n.parentNode; if (!p || SKIP.has(p.nodeName)) return; doRun(textRun(n)); }
+// Zones déjà bilingues (menu, pages « bientôt disponible ») : marquées translate="no", jamais retraduites.
+const NO_TR = '[translate="no"]';
+function doText(n) { const p = n.parentNode; if (!p || SKIP.has(p.nodeName) || p.closest?.(NO_TR)) return; doRun(textRun(n)); }
 function walk(n) {
   if (n.nodeType === 3) { doText(n); return; }
-  if (n.nodeType !== 1 || n.nodeName === 'SCRIPT' || n.nodeName === 'STYLE') return;
+  if (n.nodeType !== 1 || n.nodeName === 'SCRIPT' || n.nodeName === 'STYLE' || n.closest(NO_TR)) return;
   for (const a of ATTRS) { const v = n.getAttribute(a); if (v) { const t = tr(v); if (t !== v) n.setAttribute(a, t); } }
   if (n.nodeName === 'INPUT' && (n.type === 'button' || n.type === 'submit') && n.value) { const t = tr(n.value); if (t !== n.value) n.value = t; }
   if (SKIP.has(n.nodeName)) return;   // ne pas traduire le contenu saisi (textarea…)

@@ -75,7 +75,7 @@ export function FormModal({ title, fields, initial, onSubmit, onClose, wide = tr
     <Modal title={title} onClose={onClose} wide={wide}>
       <form className="form" onSubmit={submit}>
         <div className="form-grid">
-          {fields.filter((f) => !f.show || f.show(form)).map((f) => (
+          {fields.filter((f) => !f.hidden && (!f.show || f.show(form))).map((f) => (
             <div key={f.key} className={`field ${f.span === 2 || f.type === 'textarea' ? 'span2' : ''}`}>
               {f.type !== 'check' && <span>{f.label}{f.required ? ' *' : ''}</span>}
               <FieldInput f={f} value={form[f.key]} onChange={(v) => set(f.key, v)} form={form} />
@@ -96,7 +96,8 @@ export const initialFrom = (fields, defaults, row) => {
   const o = {};
   for (const f of fields) o[f.key] = f.type === 'check' ? true : f.type === 'custom' ? (f.default ?? []) : f.type === 'number' || f.type === 'money' ? 0 : f.type === 'ref' ? '' : f.default ?? '';
   Object.assign(o, defaults);
-  if (row) for (const f of fields) { if (f.noPayload) continue; const v = row[f.key]; o[f.key] = f.type === 'ref' ? idOf(v) : v ?? o[f.key]; }
+  // fromRow : conversion propre au champ (ex. trajets dont camion / chauffeur arrivent peuplés et repartent en identifiants)
+  if (row) for (const f of fields) { if (f.noPayload) continue; const v = row[f.key]; o[f.key] = f.fromRow ? f.fromRow(v) : f.type === 'ref' ? idOf(v) : v ?? o[f.key]; }
   return o;
 };
 export const payloadFrom = (fields, form) => {

@@ -5,6 +5,8 @@ const ref = (to, extra = {}) => ({ type: Schema.Types.ObjectId, ref: to, ...extr
 const day = { type: String, default: '', match: /^(\d{4}-\d{2}-\d{2})?$/ };
 const str = (extra = {}) => ({ type: String, default: '', trim: true, ...extra });
 const money = { type: Number, default: 0 };
+// Fichier joint (disque ou MongoDB, voir fileStore.js)
+const fileRef = { type: str(), nom: str(), mime: str(), taille: money, chemin: str(), at: Date, par: str() };
 const make = (name, def, indexes = []) => { const s = new Schema(def, opt); indexes.forEach((i) => s.index(...i)); return mongoose.model(name, s); };
 
 // ---------- Numérotation ----------
@@ -32,7 +34,7 @@ export const Mission = make('Mission', {
   client: ref('Client', { required: true, index: true }), numeroBL: str(),
   villeCharge: str(), villeDecharge: str(), dateMission: { ...day, index: true }, dateChargement: day, dateDechargement: day,
   marchandise: str(), tonnage: money, distance: money,
-  mode: { type: String, enum: ['tonnage', 'forfait'], default: 'tonnage' }, prixUnitaire: money, prixForfait: money, tva: { type: Number, default: 20 },
+  mode: { type: String, enum: ['tonnage', 'forfait', 'km'], default: 'tonnage' }, prixUnitaire: money, prixForfait: money, prixKm: money, tva: { type: Number, default: 20 },
   fraisChargement: money, fraisDechargement: money, fraisImmobilisation: money,
   statut: { type: String, enum: ['brouillon', 'planifiee', 'en_cours', 'terminee', 'annulee'], default: 'planifiee', index: true },
   truck: ref('Truck', { default: null }), remorque: str(), chauffeur: ref('Employe', { default: null }),
@@ -40,6 +42,13 @@ export const Mission = make('Mission', {
   charges: [{ _id: false, code: str(), montant: money, note: str() }],
   totalHT: money, totalTTC: money, coutTotal: money,
   facture: ref('Facture', { default: null, index: true }), observation: str(),
+  // Dossier : trajets (déplacements A → B), frais du dossier, documents joints, coûts gasoil/péage/AdBlue rattachés, historique des modifications
+  trajets: [{ truck: ref('Truck', { default: null }), chauffeur: ref('Employe', { default: null }), remorque: str(), depart: str(), arrivee: str(), dateDepart: day, dateArrivee: day,
+    kmCamion: money, kmClient: money, avance: money, avanceMode: str({ default: 'especes' }), depensesChauffeur: money, note: str() }],
+  fraisDossier: [{ _id: false, categorie: str(), montant: money, date: day, note: str() }],
+  documents: [fileRef],
+  operationsLiees: [ref('Operation')], coutsLies: money,
+  historique: [{ _id: false, at: Date, par: str(), action: str(), details: str() }],
 });
 export const Location = make('Location', {
   ref: str({ required: true }), client: ref('Client', { required: true, index: true }), truck: ref('Truck', { required: true, index: true }), chauffeur: ref('Employe', { default: null }),
@@ -98,4 +107,38 @@ export const Bulletin = make('Bulletin', {
   detail: { type: Schema.Types.Mixed, default: {} },
 }, [[{ employe: 1, periode: 1 }, { unique: true }]]);
 
-export const BIZ_MODELS = { Counter, Client, Fournisseur, SousTraitant, VehiculeST, Article, Mission, Location, DocumentVehicule, Panne, Piece, MouvementPiece, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Achat, PaiementFournisseur, PaiementST, Employe, Contrat, Pointage, Avance, PrimeRetenue, Bulletin };
+// ---------- Documents chauffeurs / bureau / transporteurs (alarmes d'expiration) ----------
+export const DocumentAdmin = make('DocumentAdmin', {
+  scope: { type: String, enum: ['chauffeur', 'bureau', 'transporteur'], required: true, index: true }, employe: ref('Employe', { default: null, index: true }), transporteur: ref('Transporteur', { default: null, index: true }),
+  type: str({ required: true }), numero: str(), dateEmission: day, dateExpiration: day, observation: str(), fichier: { nom: str(), mime: str(), taille: money, chemin: str() },
+});
+// ---------- Contrôle caisse : relevé bancaire ----------
+export const ReleveBancaire = make('ReleveBancaire', {
+  date: { ...day, index: true }, libelle: str({ required: true }), reference: str(), montant: { type: Number, required: true }, sens: { type: String, enum: ['credit', 'debit'], required: true },
+  pointe: { type: Boolean, default: false, index: true }, lien: { type: { type: String, default: '' }, id: str(), libelle: str() }, observation: str(),
+});
+// ---------- TMSA (Tanker Management and Self-Assessment) ----------
+export const TmsaAction = make('TmsaAction', {
+  date: { ...day, index: true }, mission: ref('Mission', { required: true, index: true }), type: str({ required: true }), description: str(), responsable: str(), echeance: day,
+  statut: { type: String, enum: ['ouvert', 'clos'], default: 'ouvert' }, cout: money, observation: str(),
+});
+// ---------- HV Holland (commissionnaire) ----------
+export const Transporteur = make('Transporteur', { ...tiers, licence: str(), licenceExpiration: day, assurance: str(), assuranceExpiration: day });
+export const HvDossier = make('HvDossier', {
+  ref: str({ required: true }), date: { ...day, index: true }, clientNom: str({ required: true }), clientAdresse: str(), clientTva: str(), transporteur: ref('Transporteur', { default: null, index: true }),
+  depart: str(), arrivee: str(), dateChargement: day, dateLivraison: day, marchandise: str(),
+  modeVente: { type: String, enum: ['km', 'forfait', 'services'], default: 'forfait' }, km: money, prixKm: money, forfait: money, services: [{ _id: false, libelle: str(), montant: money }],
+  prixVente: money, prixAchat: money, marge: money, devise: str({ default: 'EUR' }), tva: { type: Number, default: 0 },
+  statut: { type: String, enum: ['ouvert', 'facture', 'annule'], default: 'ouvert' }, facture: { numero: str(), date: day, montantHT: money, montantTVA: money, montantTTC: money },
+  documents: [fileRef], observation: str(), historique: [{ _id: false, at: Date, par: str(), action: str(), details: str() }],
+});
+// ---------- Application chauffeurs ----------
+export const DriverLog = make('DriverLog', {
+  employe: ref('Employe', { required: true, index: true }), user: ref('User', { default: null }), truck: ref('Truck', { default: null, index: true }), remorque: str(), mission: ref('Mission', { default: null }),
+  type: { type: String, enum: ['debut', 'fin', 'controle', 'plein', 'document'], required: true }, date: { ...day, index: true }, heure: str(), moment: str(),
+  km: money, reservoir: money, litres: money, montant: money, produit: { type: String, enum: ['diesel', 'adblue'], default: 'diesel' },
+  checklist: { authorisations: { type: Boolean, default: false }, cmr: { type: Boolean, default: false }, ma: { type: Boolean, default: false }, tryptique: { type: Boolean, default: false } },
+  note: str(), photos: [fileRef], valide: { type: Boolean, default: false }, operation: ref('Operation', { default: null }),
+});
+
+export const BIZ_MODELS = { DocumentAdmin, ReleveBancaire, TmsaAction, Transporteur, HvDossier, DriverLog, Counter, Client, Fournisseur, SousTraitant, VehiculeST, Article, Mission, Location, DocumentVehicule, Panne, Piece, MouvementPiece, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Achat, PaiementFournisseur, PaiementST, Employe, Contrat, Pointage, Avance, PrimeRetenue, Bulletin };

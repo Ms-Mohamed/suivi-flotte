@@ -4,7 +4,8 @@ const { Schema } = mongoose;
 const userSchema = new Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   nom: { type: String, default: 'Gestionnaire' },
-  role: { type: String, enum: ['admin', 'saisie', 'lecture'], default: 'saisie' },
+  role: { type: String, enum: ['admin', 'saisie', 'lecture', 'chauffeur'], default: 'saisie' },
+  employe: { type: Schema.Types.ObjectId, ref: 'Employe', default: null },   // compte chauffeur : l'employé correspondant
   actif: { type: Boolean, default: true },
   passwordHash: { type: String, required: true },
 }, { timestamps: true });

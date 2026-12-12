@@ -1,6 +1,6 @@
 import React, { useEffect, useState, createContext, useContext } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Truck, FileBarChart2, Settings as Cog, LogOut, Menu, X, FileUp, Users as UsersIcon, ClipboardList, CalendarDays, ScrollText, Fuel, Wrench, Route as RouteIcon, CalendarRange, Gauge, Building2, Briefcase, FileText, Receipt, Wallet, Landmark, HandCoins, Package, ShoppingCart, Boxes, TriangleAlert, FileMinus, CreditCard, ChartColumn, UserCheck, Clock, Banknote, Handshake, Contact, ClipboardCheck, FolderOpen, Siren, ArrowLeftRight, Calculator, PiggyBank, TrendingUp, ChevronDown, ChevronRight, FileSpreadsheet, Hammer, PackageSearch, CalendarClock, Coins, Scale, Container } from 'lucide-react';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Truck, LogOut, Menu, X } from 'lucide-react';
 import { api, getToken, setToken, setUnauthorizedHandler, DEMO } from './api.js';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import { ToastProvider, Spinner } from './components.jsx';
@@ -25,6 +25,14 @@ import * as RH from './pages/RH.jsx';
 import * as FL from './pages/FleetExtra.jsx';
 import { ROLE_LABEL } from './format.js';
 import LangToggle from './LangToggle.jsx';
+import { SideNav, PageTabs, GearMenu, ComingSoon, Allarms } from './Navigation.jsx';
+import DossierDetail from './pages/DossierDetail.jsx';
+import * as DOS from './pages/Dossiers.jsx';
+import { AdminDocuments, DocumentAlerts } from './pages/AdminDocs.jsx';
+import { TruckCosts, GlobalCosts, FuelInvoices } from './pages/Couts.jsx';
+import { ReleveBancaire, Tmsa } from './pages/Tresorerie.jsx';
+import HvHolland from './pages/Hv.jsx';
+import { DriverApp, DriverLogsOffice } from './pages/DriverApp.jsx';
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -56,7 +64,7 @@ export default function App() {
       <AppCtx.Provider value={{ user, settings, setSettings, logout }}>
         <Routes>
           <Route path="/connexion" element={user ? <Navigate to="/" replace /> : <Login onLogin={login} />} />
-          <Route path="/*" element={user ? <Shell /> : <Navigate to="/connexion" replace />} />
+          <Route path="/*" element={!user ? <Navigate to="/connexion" replace /> : user.role === 'chauffeur' ? <DriverApp /> : <Shell />} />
         </Routes>
       </AppCtx.Provider>
     </ToastProvider>
@@ -68,34 +76,6 @@ function Shell() {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
-  const GROUPS = [
-    { title: null, links: [{ to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true }] },
-    { id: 'expl', title: 'Exploitation', links: [
-      { to: '/camions', label: 'Camions', icon: Truck }, { to: '/missions', label: 'Missions', icon: RouteIcon }, { to: '/locations', label: 'Locations', icon: Container }, { to: '/calendrier', label: 'Calendrier', icon: CalendarRange },
-      { to: '/disponibilite', label: 'Disponibilité', icon: Gauge }, { to: '/operations', label: 'Opérations', icon: ClipboardList }, { to: '/semaines', label: 'Semaines', icon: CalendarDays }, { to: '/rapport-heures', label: 'Rapport des heures', icon: Clock } ] },
-    { id: 'com', title: 'Facturation', links: [
-      { to: '/clients', label: 'Clients', icon: Contact }, { to: '/devis', label: 'Devis', icon: FileText }, { to: '/bons-livraison', label: 'Bons de livraison', icon: ClipboardCheck }, { to: '/factures', label: 'Factures', icon: Receipt },
-      { to: '/avoirs', label: 'Avoirs', icon: FileMinus }, { to: '/paiements', label: 'Paiements clients', icon: CreditCard }, { to: '/releve-reglements', label: 'Relevé règlements', icon: FileSpreadsheet }, { to: '/releve-missions', label: 'Relevé missions client', icon: ScrollText },
-      { to: '/caisse', label: 'Caisse', icon: Banknote }, { to: '/depenses', label: 'Dépenses', icon: Coins }, { to: '/rentabilite', label: 'Rentabilité', icon: TrendingUp } ] },
-    { id: 'st', title: 'Sous-traitance', links: [
-      { to: '/st/operations', label: 'Opérations', icon: Handshake }, { to: '/st/sous-traitants', label: 'Sous-traitants', icon: Building2 }, { to: '/st/vehicules', label: 'Véhicules', icon: Truck }, { to: '/st/tonnage', label: 'Rapport tonnage', icon: Scale }, { to: '/st/paiements', label: 'Suivi paiements', icon: HandCoins } ] },
-    { id: 'ach', title: 'Achats', links: [
-      { to: '/achats/fournisseurs', label: 'Fournisseurs', icon: Building2 }, { to: '/achats/articles', label: 'Articles & services', icon: Package }, { to: '/achats', label: 'Achats', icon: ShoppingCart, end: true }, { to: '/achats/paiements', label: 'Suivi paiements', icon: Wallet }, { to: '/achats/releve', label: 'Relevé achats', icon: FileSpreadsheet } ] },
-    { id: 'rh', title: 'RH & paie', roles: ['admin'], links: [
-      { to: '/rh/employes', label: 'Employés', icon: UsersIcon }, { to: '/rh/pointage', label: 'Pointage', icon: UserCheck }, { to: '/rh/avances', label: 'Avances', icon: PiggyBank }, { to: '/rh/primes', label: 'Primes & retenues', icon: Coins },
-      { to: '/rh/paie', label: 'Paie', icon: Calculator }, { to: '/rh/contrats', label: 'Contrats', icon: Briefcase }, { to: '/rh/alertes', label: 'Alertes RH', icon: TriangleAlert } ] },
-    { id: 'flt', title: 'Flotte & maintenance', links: [
-      { to: '/gasoil', label: 'Gasoil', icon: Fuel }, { to: '/maintenance', label: 'Maintenance', icon: Wrench }, { to: '/documents', label: 'Documents véhicules', icon: FolderOpen }, { to: '/alertes-vehicules', label: 'Alertes véhicules', icon: Siren },
-      { to: '/pannes', label: 'Pannes', icon: Hammer }, { to: '/pieces', label: 'Pièces & stock', icon: Boxes }, { to: '/mouvements-pieces', label: 'Mouvements de stock', icon: ArrowLeftRight } ] },
-    { id: 'ana', title: 'Analyse', links: [{ to: '/rapports', label: 'Rapport annuel', icon: FileBarChart2 }, { to: '/rapport', label: 'Rapport global', icon: ScrollText }] },
-    { id: 'adm', title: 'Administration', links: [
-      { to: '/import', label: 'Import Excel', icon: FileUp, roles: ['admin', 'saisie'] }, { to: '/utilisateurs', label: 'Utilisateurs', icon: UsersIcon, roles: ['admin'] }, { to: '/parametres', label: 'Paramètres', icon: Cog, roles: ['admin'] } ] },
-  ].filter((g) => !g.roles || g.roles.includes(user.role)).map((g) => ({ ...g, links: g.links.filter((l) => !l.roles || l.roles.includes(user.role)) })).filter((g) => g.links.length);
-  const isOn = (l) => (l.end ? loc.pathname === l.to : loc.pathname === l.to || loc.pathname.startsWith(`${l.to}/`)) || (l.to === '/camions' && loc.pathname.startsWith('/camion/'));
-  const activeGroup = GROUPS.find((g) => g.links.some(isOn))?.id;
-  const [openG, setOpenG] = useState(() => { try { return JSON.parse(localStorage.getItem('sf_nav') || '[]'); } catch { return []; } });
-  useEffect(() => { if (activeGroup) setOpenG((o) => (o.includes(activeGroup) ? o : [...o, activeGroup])); }, [activeGroup]);
-  const toggleG = (id) => setOpenG((o) => { const n = o.includes(id) ? o.filter((x) => x !== id) : [...o, id]; try { localStorage.setItem('sf_nav', JSON.stringify(n)); } catch { /* ignore */ } return n; });
   return (
     <div className="shell">
       <header className="mobilebar">
@@ -106,19 +86,9 @@ function Shell() {
         <div className="brand">
           <span className="logo"><Truck size={20} /></span>
           <div><strong>Suivi Flotte</strong><small>{settings?.societe}</small></div>
+          <GearMenu role={user.role} />
         </div>
-        <nav>
-          {GROUPS.map((g) => (
-            <div className="navgroup" key={g.id || 'top'}>
-              {g.title && <button className="navgroup-title" onClick={() => toggleG(g.id)} aria-expanded={openG.includes(g.id)}>{g.title}{openG.includes(g.id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}
-              {(!g.title || openG.includes(g.id)) && g.links.map((l) => (
-                <NavLink key={l.to} to={l.to} end={l.end} className={() => `navlink ${g.title ? 'sub' : ''} ${isOn(l) ? 'active' : ''}`}>
-                  <l.icon size={g.title ? 17 : 19} />{l.label}
-                </NavLink>
-              ))}
-            </div>
-          ))}
-        </nav>
+        <SideNav role={user.role} />
         <div className="sidebar-foot">
           <div className="me"><span className="avatar">{(user.nom || user.email)[0].toUpperCase()}</span><div><strong>{user.nom}</strong><small>{ROLE_LABEL[user.role]} · {user.email}</small></div></div>
           <LangToggle />
@@ -127,6 +97,7 @@ function Shell() {
       </aside>
       <main className="main">
         {DEMO && <div className="demo-banner">Mode démo — les modifications ne sont pas enregistrées</div>}
+        <PageTabs role={user.role} />
         <ErrorBoundary key={loc.pathname}><Routes>
           <Route index element={<Dashboard />} />
           <Route path="camions" element={<Trucks />} />
@@ -141,6 +112,31 @@ function Shell() {
           <Route path="devis" element={<Com.Devis />} />
           <Route path="bons-livraison" element={<Com.BonsLivraison />} />
           <Route path="factures" element={<Com.Factures />} />
+          <Route path="dossier/invoice" element={<Com.Factures />} />
+          <Route path="allarms" element={<Allarms role={user.role} />} />
+          <Route path="bientot/:key" element={<ComingSoon />} />
+          <Route path="dossier/:id" element={<DossierDetail />} />
+          <Route path="dossier/frais" element={<DOS.DossierFrais />} />
+          <Route path="dossier/km" element={<DOS.DossierTrajets mode="km" />} />
+          <Route path="dossier/turnover" element={<DOS.Turnover />} />
+          <Route path="dossier/historique" element={<DOS.DossierHistorique />} />
+          <Route path="dossier/combiner" element={<DOS.DossierCombine />} />
+          <Route path="dossier/deplacement" element={<DOS.DossierTrajets mode="deplacement" />} />
+          <Route path="dossier/gasoil" element={<DOS.DossierGasoil />} />
+          <Route path="dossier/documents" element={<DOS.DossierDocuments />} />
+          <Route path="couts-camions" element={<TruckCosts />} />
+          {['pneus', 'adblue', 'peage', 'insurance', 'lease', 'deprication'].map((c) => <Route key={c} path={`couts-camions/${c}`} element={<TruckCosts cat={c} />} />)}
+          <Route path="tous-les-couts" element={<GlobalCosts />} />
+          {['office', 'trucks', 'shipments', 'deplacement', 'salary'].map((c) => <Route key={c} path={`tous-les-couts/${c}`} element={<GlobalCosts cat={c} />} />)}
+          <Route path="chauffeurs/documents" element={<AdminDocuments scope="chauffeur" />} />
+          <Route path="chauffeurs/alarmes" element={<DocumentAlerts scope="chauffeur" />} />
+          <Route path="bureau/documents" element={<AdminDocuments scope="bureau" />} />
+          <Route path="deplacements" element={<DOS.DeplacementOverview />} />
+          <Route path="releve-bancaire" element={<ReleveBancaire />} />
+          <Route path="tmsa" element={<Tmsa />} />
+          <Route path="factures-carburant" element={<FuelInvoices />} />
+          <Route path="application-chauffeurs" element={<DriverLogsOffice />} />
+          <Route path="hv-holland" element={<HvHolland />} />
           <Route path="avoirs" element={<Com.Avoirs />} />
           <Route path="paiements" element={<Com.Paiements />} />
           <Route path="releve-reglements" element={<Com.ReleveReglements />} />

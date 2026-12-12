@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { FileText, Receipt, Play, CheckCircle2, Printer, ArrowRightCircle, Wallet, Ban, FilePlus2, Send, Plus, Trash2 } from 'lucide-react';
+import { FileText, Receipt, Play, CheckCircle2, Printer, ArrowRightCircle, Wallet, Ban, FilePlus2, Send, Plus, Trash2, FolderOpen } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { PLAN } from '../../../shared/calc.js';
 import { calcMission } from '../../../shared/doc.js';
 import { api } from '../api.js';
@@ -9,6 +10,7 @@ import { CrudPage, Pill, RefSelect, REFS, Tabs, idOf, initialFrom, payloadFrom }
 import { DocFormModal, DocSheet, BLSheet, PrintPortal } from '../docs.jsx';
 import { n2, fmtDate, todayStr, addDaysStr } from '../format.js';
 import { MODE_OPTS, MODE_LABEL, PayModal, ReglPill, ReportPage, SimpleLines, neg } from './common.jsx';
+import { TripsEditor, FraisEditor, tripsFromRow } from './DossierParts.jsx';
 
 const VAR_COMPTES = PLAN.charges.find((g) => g.key === 'variables').comptes;
 const TVA_FIELD = { key: 'tva', label: 'TVA', type: 'number', suffix: '%' };
@@ -57,7 +59,8 @@ const missionFields = [
   { key: 'dateChargement', label: 'Date de chargement', type: 'date' }, { key: 'dateDechargement', label: 'Date de déchargement', type: 'date' },
   { key: 'numeroBL', label: 'N° BL client' }, { key: 'marchandise', label: 'Marchandise' },
   { key: 'tonnage', label: 'Tonnage', type: 'number', suffix: 't' }, { key: 'distance', label: 'Distance', type: 'number', suffix: 'km' },
-  { key: 'mode', label: 'Tarification', type: 'select', options: [['tonnage', 'Au tonnage'], ['forfait', 'Forfait']] },
+  { key: 'mode', label: 'Tarification', type: 'select', options: [['tonnage', 'Au tonnage'], ['forfait', 'Forfait'], ['km', 'Au kilomètre (km client)']] },
+  { key: 'prixKm', label: 'Prix par km (HT)', type: 'number', suffix: 'DHS/km', show: (f) => f.mode === 'km' },
   { key: 'prixUnitaire', label: 'Prix par tonne (HT)', type: 'number', suffix: 'DHS/t', show: (f) => f.mode === 'tonnage' },
   { key: 'prixForfait', label: 'Prix forfaitaire (HT)', type: 'money', show: (f) => f.mode === 'forfait' },
   TVA_FIELD,
@@ -70,9 +73,11 @@ const missionFields = [
   { key: 'modeST', label: 'Rémunération du sous-traitant', type: 'select', options: [['tonnage', 'Au tonnage'], ['forfait', 'Forfait']], show: (f) => f.type === 'soustraite' },
   { key: 'prixUnitaireST', label: 'Prix par tonne payé', type: 'number', suffix: 'DHS/t', show: (f) => f.type === 'soustraite' && f.modeST === 'tonnage' },
   { key: 'coutST', label: 'Coût forfaitaire sous-traitant', type: 'money', show: (f) => f.type === 'soustraite' && f.modeST === 'forfait' },
+  { key: 'trajets', label: 'Trajets', type: 'custom', default: [], span: 2, fromRow: tripsFromRow, render: (v, c) => <TripsEditor value={v} onChange={c} /> },
+  { key: 'fraisDossier', label: 'Frais du dossier', type: 'custom', default: [], span: 2, render: (v, c) => <FraisEditor value={v} onChange={c} /> },
   { key: 'charges', label: 'Charges', type: 'custom', default: [], span: 2, render: (v, c) => <ChargesEditor value={v} onChange={c} /> },
   { key: '_recap', label: 'Récapitulatif', type: 'custom', noPayload: true, span: 2, render: (_v, _c, f) => {
-    const m = calcMission(f); const ch = (f.charges || []).reduce((s, c) => s + (c.montant || 0), 0);
+    const m = calcMission(f); const ch = [...(f.charges || []), ...(f.fraisDossier || [])].reduce((s, c) => s + (c.montant || 0), 0) + (f.coutsLies || 0);
     const cst = f.type === 'soustraite' ? (f.modeST === 'forfait' ? f.coutST : (f.tonnage || 0) * (f.prixUnitaireST || 0)) : 0;
     return <div className="op-total" style={{ flexWrap: 'wrap', gap: 14 }}><span>Total HT <b>{n2(m.totalHT)}</b></span><span>TTC <b>{n2(m.totalTTC)}</b></span><span>Coûts <b>{n2(cst + ch)}</b></span><span className={neg(m.totalHT - cst - ch)}>Marge estimée <b>{n2(m.totalHT - cst - ch)}</b></span></div>;
   } },
@@ -104,6 +109,7 @@ export function Missions() {
           { label: 'Total HT', align: 'r', render: (r) => n2(r.totalHT) },
           { label: 'Statut', render: (r) => <span><MStatut v={r.statut} />{r.facture && <small className="muted" style={{ display: 'block' }}>Facture {r.facture.numero || '(brouillon)'}</small>}</span> }]}
         rowActions={(r, { reload }) => <>
+          <Link className="icon-btn" title="Ouvrir le dossier" aria-label="Ouvrir le dossier" to={`/dossier/${r._id}`}><FolderOpen size={16} /></Link>
           {r.statut === 'planifiee' && <button className="icon-btn" title="Démarrer" aria-label="Démarrer" onClick={() => statutRapide(r, 'en_cours', reload)}><Play size={16} /></button>}
           {(r.statut === 'planifiee' || r.statut === 'en_cours') && <button className="icon-btn" title="Marquer terminée" aria-label="Marquer terminée" onClick={() => statutRapide(r, 'terminee', reload)}><CheckCircle2 size={16} /></button>}
           <button className="icon-btn" title="Créer le bon de livraison" aria-label="Créer le bon de livraison" onClick={() => bl(r)}><FileText size={16} /></button>
@@ -175,7 +181,7 @@ export function BonsLivraison() {
 }
 
 /* ============ Factures ============ */
-function FactureDepuisMissions({ onClose, onDone }) {
+export function FactureDepuisMissions({ onClose, onDone }) {
   const toast = useToast();
   const [client, setClient] = useState('');
   const [data, setData] = useState({ m: [], l: [] }); const [sel, setSel] = useState({}); const [date, setDate] = useState(todayStr()); const [regrouper, setRegrouper] = useState(false); const [busy, setBusy] = useState(false);

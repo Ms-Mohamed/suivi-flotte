@@ -22,12 +22,21 @@ export function mountAdmin(r) {
   const userBody = z.object({
     email: z.string().email().max(120), nom: z.string().trim().min(1).max(80), role: z.enum(ROLES),
     actif: z.boolean().default(true), password: z.string().min(8, 'Mot de passe : 8 caractères minimum').max(100).optional(),
+    employe: z.preprocess((v) => (v === '' || v === undefined ? null : v), z.string().refine((v) => mongoose.isValidObjectId(v), 'Employé invalide').nullable()).default(null),
   });
+  /** Un compte chauffeur est rattaché à un employé existant ; les autres rôles n'en ont pas. */
+  async function checkDriverLink(b) {
+    if (b.role !== 'chauffeur') { b.employe = null; return; }
+    if (!b.employe) throw Object.assign(new Error('Choisissez l\'employé (chauffeur) lié à ce compte'), { status: 400 });
+    const { Employe } = await import('./biz/models.js');
+    if (!(await Employe.exists({ _id: b.employe }))) throw Object.assign(new Error('Employé introuvable'), { status: 404 });
+  }
   r.get('/users', adminOnly, wrap(async (_req, res) => res.json((await User.find({}).sort({ createdAt: 1 })).map(publicUser))));
   r.post('/users', adminOnly, wrap(async (req, res) => {
     const b = userBody.parse(req.body);
     if (!b.password) return res.status(400).json({ error: 'Mot de passe requis' });
-    const u = await User.create({ email: b.email, nom: b.nom, role: b.role, actif: b.actif, passwordHash: await hash(b.password) });
+    await checkDriverLink(b);
+    const u = await User.create({ email: b.email, nom: b.nom, role: b.role, actif: b.actif, employe: b.employe, passwordHash: await hash(b.password) });
     res.status(201).json(publicUser(u));
   }));
   r.put('/users/:id', adminOnly, checkId, wrap(async (req, res) => {
@@ -37,7 +46,8 @@ export function mountAdmin(r) {
     const losesAdmin = u.role === 'admin' && u.actif !== false && (b.role !== 'admin' || b.actif === false);
     if (losesAdmin && !(await otherActiveAdmins(u._id))) return res.status(400).json({ error: 'Il doit rester au moins un administrateur actif' });
     if (String(u._id) === String(req.user._id) && b.actif === false) return res.status(400).json({ error: 'Vous ne pouvez pas désactiver votre propre compte' });
-    Object.assign(u, { nom: b.nom, role: b.role, actif: b.actif });
+    await checkDriverLink(b);
+    Object.assign(u, { nom: b.nom, role: b.role, actif: b.actif, employe: b.employe });
     if (b.email) u.email = b.email;
     if (b.password) u.passwordHash = await hash(b.password);
     await u.save(); res.json(publicUser(u));

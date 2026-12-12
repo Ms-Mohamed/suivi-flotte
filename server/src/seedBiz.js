@@ -223,7 +223,7 @@ export async function seedBiz() {
     const c = calcMission(m); m.totalHT = c.totalHT; m.totalTTC = c.totalTTC;
     if (m.type === 'soustraite') m.coutST = m.modeST === 'forfait' ? m.coutST : r2(m.tonnage * m.prixUnitaireST);
     m.coutTotal = r2(m.coutST + m.charges.reduce((s, x) => s + x.montant, 0));
-    m.ref = await nextNumber('M', yr(m.dateMission));
+    m.ref = `D-${yr(m.dateMission)}-${String(await nextSeq(`DOSSIER-${yr(m.dateMission)}`)).padStart(3, '0')}`;
     const doc = await Mission.create(m); await syncMission(doc.toObject()); return doc;
   };
   const TOLL = '61420000', ROAD = '61430000';

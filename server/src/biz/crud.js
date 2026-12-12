@@ -18,11 +18,13 @@ export function mountCrud(r, cfg) {
     const f = { ...(cfg.query ? cfg.query(q) : {}) };
     for (const k of filters) {
       if (q[k] === undefined || q[k] === '') continue;
+      // Une valeur de filtre est toujours une chaîne simple (ni tableau ?a=1&a=2, ni objet) : pas d'opérateur MongoDB injecté.
+      if (typeof q[k] !== 'string' || q[k].length > 100) throw httpError(400, 'Filtre invalide');
       if (k.toLowerCase().includes('truck') || cfg.refFilters?.includes(k)) { if (!isId(q[k])) throw httpError(400, 'Filtre invalide'); }
       f[k] = q[k] === 'true' ? true : q[k] === 'false' ? false : q[k];
     }
     if (dateField && (q.from || q.to)) {
-      for (const d of [q.from, q.to]) if (d && !validDate(d)) throw httpError(400, 'Date invalide (AAAA-MM-JJ)');
+      for (const d of [q.from, q.to]) if (d && (typeof d !== 'string' || !validDate(d))) throw httpError(400, 'Date invalide (AAAA-MM-JJ)');
       f[dateField] = {}; if (q.from) f[dateField].$gte = q.from; if (q.to) f[dateField].$lte = q.to;
     }
     return f;

@@ -25,8 +25,11 @@ export function calcDoc({ lignes = [], remisePct = 0, fraisSupp = [] } = {}) {
 }
 
 /** Montant d'une mission : tonnage × prix unitaire (ou forfait) + frais. */
+/** Km facturés d'un dossier : somme des « km client » des trajets, sinon la distance saisie. */
+export const kmFactures = (m = {}) => { const k = (m.trajets || []).reduce((s, t) => s + num(t.kmClient), 0); return k > 0 ? k : num(m.distance); };
+
 export function calcMission(m = {}) {
-  const base = m.mode === 'forfait' ? num(m.prixForfait) : num(m.tonnage) * num(m.prixUnitaire);
+  const base = m.mode === 'forfait' ? num(m.prixForfait) : m.mode === 'km' ? kmFactures(m) * num(m.prixKm) : num(m.tonnage) * num(m.prixUnitaire);
   const frais = num(m.fraisChargement) + num(m.fraisDechargement) + num(m.fraisImmobilisation);
   const ht = r2(base + frais);
   const tva = r2((ht * num(m.tva)) / 100);

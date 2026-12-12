@@ -6,7 +6,8 @@ export const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, nex
 export const plain = (d) => (d?.toObject ? d.toObject({ minimize: false }) : d);
 export const who = (req) => req.user?.nom || req.user?.email || '';
 export const httpError = (status, message) => Object.assign(new Error(message), { status });
-export const isId = (v) => mongoose.isValidObjectId(v);
+// Seule une chaîne de 24 caractères hexadécimaux est un identifiant (pas un objet ni un tableau venu de la requête).
+export const isId = (v) => typeof v === 'string' && /^[a-f\d]{24}$/i.test(v);
 export const today = () => new Date().toISOString().slice(0, 10);
 
 export const zDate = z.string().refine(validDate, 'Date invalide (AAAA-MM-JJ)');

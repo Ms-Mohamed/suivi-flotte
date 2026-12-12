@@ -17,7 +17,9 @@ export const tone = (v) => (v < 0 ? 'neg' : v > 0 ? 'pos' : '');
 export const parseNum = (s) => { const n = parseFloat(String(s).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 export const fmtSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', DEC)} ${IS_EN ? 'MB' : 'Mo'}` : `${Math.max(1, Math.round(b / 1024))} ${IS_EN ? 'KB' : 'Ko'}`);
 export const fmtDateTime = (iso) => new Date(iso).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-export const ROLE_LABEL = IS_EN ? { admin: 'Administrator', saisie: 'Data entry', lecture: 'Read-only' } : { admin: 'Administrateur', saisie: 'Saisie', lecture: 'Lecture seule' };
+export const ROLE_LABEL = IS_EN ? { admin: 'Administrator', saisie: 'Data entry', lecture: 'Read-only', chauffeur: 'Driver (driver app)', employe: 'linked employee' } : { admin: 'Administrateur', saisie: 'Saisie', lecture: 'Lecture seule', chauffeur: 'Chauffeur (application)', employe: 'employé lié' };
+/** Texte bilingue des nouveaux écrans (anglais par défaut, français via le bouton). */
+export const L = (en, fr) => (IS_EN ? en : fr);
 
 export const fmtDate = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '—');
 export const todayStr = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);

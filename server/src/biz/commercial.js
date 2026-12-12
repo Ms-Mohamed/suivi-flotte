@@ -5,7 +5,7 @@ import { PLAN, CODE_VENTES } from '../../../shared/calc.js';
 import { calcDoc, calcMission, statutReglement, r2 } from '../../../shared/doc.js';
 import { mountCrud } from './crud.js';
 import { wrap, plain, who, httpError, isId, today, zDate, zDateOpt, zId, zIdOpt, zMoney, zAmount, zText, zTva, zMode, zLignes, zFrais, oid } from './util.js';
-import { Client, Mission, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Employe, SousTraitant, VehiculeST, nextNumber } from './models.js';
+import { Client, Mission, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Employe, SousTraitant, VehiculeST, nextNumber, nextSeq } from './models.js';
 
 export const VAR_CODES = PLAN.charges.find((g) => g.key === 'variables').comptes.map((c) => c.code);
 const MISSION_STATUTS = ['brouillon', 'planifiee', 'en_cours', 'terminee', 'annulee'];
@@ -45,17 +45,41 @@ export async function syncMission(m) {
   if (docs.length) await Operation.insertMany(docs);
 }
 
+// ---------- Dossier (mission) : frais, trajets, numérotation, historique ----------
+/** Frais d'un dossier (feuille Excel : parking, téléphone, MA, CMR, triptyque, autres). */
+export const FRAIS_DOSSIER = { parking: 'Parking', telephone: 'Téléphone', ma: 'MA', cmr: 'CMR', tryptique: 'Triptyque', autre: 'Autre' };
+const trajetBody = z.object({
+  truck: zIdOpt, chauffeur: zIdOpt, remorque: zText(40), depart: zText(80), arrivee: zText(80), dateDepart: zDateOpt, dateArrivee: zDateOpt,
+  kmCamion: zMoney, kmClient: zMoney, avance: zMoney, avanceMode: zMode.default('especes'), depensesChauffeur: zMoney, note: zText(300),
+});
+/** Numéro de dossier : D-AAAA-NNN. */
+// Compteur propre aux dossiers (le compteur « D-année » appartient aux devis).
+export async function dossierNumber(year) { return `D-${year}-${String(await nextSeq(`DOSSIER-${year}`)).padStart(3, '0')}`; }
+export const histo = (req, action, details = '') => ({ at: new Date(), par: who(req), action, details });
+const TRACKED = { statut: 'statut', client: 'client', totalHT: 'total HT', coutTotal: 'coûts', trajets: 'trajets', fraisDossier: 'frais', observation: 'observation', dateMission: 'date' };
+const changedFields = (before, after) => Object.entries(TRACKED).filter(([k]) => JSON.stringify(before?.[k] ?? null) !== JSON.stringify(after?.[k] ?? null)).map(([, l]) => l);
+/** Avances en espèces remises au chauffeur pour un trajet : sortie de caisse. */
+async function syncAvancesCaisse(m) {
+  await Caisse.deleteMany({ source: 'deplacement', refId: { $regex: `^${m._id}-` } });
+  const rows = (m.trajets || []).map((t, i) => ({ t, i })).filter(({ t }) => t.avanceMode === 'especes' && t.avance > 0);
+  if (rows.length) await Caisse.insertMany(rows.map(({ t, i }) => ({ date: t.dateDepart || m.dateMission, sens: 'sortie', libelle: `Avance déplacement ${m.ref} ${[t.depart, t.arrivee].filter(Boolean).join(' → ')}`.trim(), categorie: 'deplacement', montant: t.avance, source: 'deplacement', refId: `${m._id}-${i}` })));
+}
+export const missionCost = (b, coutsLies = 0) => r2((b.coutST || 0) + (b.charges || []).reduce((s, c) => s + c.montant, 0) + (b.fraisDossier || []).reduce((s, c) => s + c.montant, 0) + coutsLies);
+
 // ---------- Mission ----------
 const missionBody = z.object({
   type: z.enum(['interne', 'soustraite']).default('interne'), client: zId, numeroBL: zText(40), villeCharge: zText(80), villeDecharge: zText(80),
   dateMission: zDate, dateChargement: zDateOpt, dateDechargement: zDateOpt, marchandise: zText(120), tonnage: zMoney, distance: zMoney,
-  mode: z.enum(['tonnage', 'forfait']).default('tonnage'), prixUnitaire: zMoney, prixForfait: zMoney, tva: zTva,
+  mode: z.enum(['tonnage', 'forfait', 'km']).default('tonnage'), prixUnitaire: zMoney, prixForfait: zMoney, prixKm: zMoney, tva: zTva,
   fraisChargement: zMoney, fraisDechargement: zMoney, fraisImmobilisation: zMoney, statut: z.enum(MISSION_STATUTS).default('planifiee'),
   truck: zIdOpt, remorque: zText(40), chauffeur: zIdOpt, sousTraitant: zIdOpt, vehiculeST: zIdOpt,
   modeST: z.enum(['tonnage', 'forfait']).default('tonnage'), prixUnitaireST: zMoney, coutST: zMoney,
   charges: z.array(z.object({ code: z.string().refine((c) => VAR_CODES.includes(c), 'Compte de charge inconnu'), montant: zAmount, note: zText(200) })).max(20).default([]),
   observation: zText(1000),
+  trajets: z.array(trajetBody).max(30).default([]),
+  fraisDossier: z.array(z.object({ categorie: z.enum(Object.keys(FRAIS_DOSSIER)), montant: zAmount, date: zDateOpt, note: zText(200) })).max(50).default([]),
 }).superRefine((b, ctx) => {
+  b.trajets.forEach((t, i) => { if (t.dateDepart && t.dateArrivee && t.dateArrivee < t.dateDepart) ctx.addIssue({ code: 'custom', path: ['trajets', i, 'dateArrivee'], message: "L'arrivée précède le départ" }); });
   if (b.type === 'soustraite' && !b.sousTraitant) ctx.addIssue({ code: 'custom', path: ['sousTraitant'], message: 'Choisissez le sous-traitant' });
   if (b.dateChargement && b.dateDechargement && b.dateDechargement < b.dateChargement) ctx.addIssue({ code: 'custom', path: ['dateDechargement'], message: 'Le déchargement précède le chargement' });
 });
@@ -64,12 +88,16 @@ async function missionPre(b, req, existing) {
   delete b.base; delete b.frais; delete b.totalTVA;
   if (b.type === 'interne') { b.sousTraitant = null; b.vehiculeST = null; b.coutST = 0; }
   else { b.truck = null; b.coutST = b.modeST === 'forfait' ? b.coutST : r2(b.tonnage * b.prixUnitaireST); }
-  b.coutTotal = r2(b.coutST + b.charges.reduce((s, c) => s + c.montant, 0));
+  if (b.type === 'interne' && !b.truck) b.truck = b.trajets.find((t) => t.truck)?.truck || null;
+  b.coutTotal = missionCost(b, existing?.coutsLies || 0);
   if (b.type === 'interne' && b.truck && !(await Truck.exists({ _id: b.truck }))) throw httpError(404, 'Camion introuvable');
-  if (!existing) b.ref = await nextNumber('M', yearOf(b.dateMission));
+  if (!existing) { b.ref = await dossierNumber(yearOf(b.dateMission)); b.historique = [histo(req, 'creation', 'Dossier créé')]; }
 }
 const missionPop = [{ path: 'client', select: 'nom ice tvaDefaut' }, { path: 'truck', select: 'immatriculation marque modele' }, { path: 'chauffeur', select: 'nom matricule' },
-  { path: 'sousTraitant', select: 'nom' }, { path: 'vehiculeST', select: 'immatriculation' }, { path: 'facture', select: 'numero statut' }];
+  { path: 'sousTraitant', select: 'nom' }, { path: 'vehiculeST', select: 'immatriculation' }, { path: 'facture', select: 'numero statut' },
+  { path: 'trajets.truck', select: 'immatriculation' }, { path: 'trajets.chauffeur', select: 'nom matricule' }];
+export const missionView = (m) => ({ ...m, marge: r2((m.totalHT || 0) - (m.coutTotal || 0)), documents: (m.documents || []).map(({ chemin, ...d }) => d) });
+export { missionPop };
 
 // ---------- Factures : lignes depuis missions / locations ----------
 export function lignesDepuisMission(m) {
@@ -130,10 +158,14 @@ export function mountCommercial(r) {
     filters: ['client', 'statut', 'type', 'truck', 'sousTraitant', 'chauffeur'], refFilters: ['client', 'sousTraitant', 'chauffeur'],
     search: ['ref', 'numeroBL', 'villeCharge', 'villeDecharge', 'marchandise', 'client.nom', 'truck.immatriculation', 'sousTraitant.nom', 'observation'],
     query: (q) => (q.facturable === '1' ? { statut: 'terminee', facture: null } : q.nonFacturees === '1' ? { facture: null } : {}),
-    pre: missionPre, post: (d) => syncMission(d.toObject()),
+    pre: missionPre, view: missionView,
+    post: async (d, req, before) => {
+      if (before) { const ch = changedFields(before, d.toObject()); await Mission.updateOne({ _id: d._id }, { $push: { historique: histo(req, 'modification', ch.length ? `Modifié : ${ch.join(', ')}` : 'Enregistré sans changement') } }); }
+      await syncMission(d.toObject()); await syncAvancesCaisse(d.toObject());
+    },
     lock: (d) => (d.facture ? 'Mission déjà facturée : annulez ou supprimez la facture pour la modifier' : null),
     canDelete: (d) => (d.facture ? 'Mission facturée : supprimez ou annulez la facture d\'abord' : null),
-    onDelete: async (d) => { await Operation.deleteMany({ 'meta.missionId': String(d._id) }); },
+    onDelete: async (d) => { await Operation.deleteMany({ 'meta.missionId': String(d._id) }); await Caisse.deleteMany({ source: 'deplacement', refId: { $regex: `^${d._id}-` } }); const { removeStored } = await import('./files.js'); for (const f of d.documents || []) await removeStored(f); },
     summary: (docs) => {
       const ok = docs.filter((m) => m.statut !== 'annulee' && m.statut !== 'brouillon');
       const by = (s) => docs.filter((m) => m.statut === s).length;

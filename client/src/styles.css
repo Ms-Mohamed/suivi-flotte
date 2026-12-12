@@ -359,3 +359,51 @@ input[type=date]{background:var(--card);border:1px solid var(--line);border-radi
 .login-card{position:relative}
 
 .demo-banner { background: #fff7e0; color: #7a5200; border: 1px solid #f0d58a; border-radius: 8px; padding: 8px 14px; margin: 0 0 14px; font-size: 13px; font-weight: 600; }
+
+/* Menu selon la feuille Excel du client : libellés tels quels (pas de majuscules forcées), sous-éléments, roue dentée, onglets */
+.navgroup-title{text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--ink2)}
+.navlink.sub,.navlink.child,.navlink.top{line-height:1.3}
+.navlink.child{padding:5px 12px 5px 41px;font-size:12.5px;color:var(--mute);font-weight:500}
+.navlink.child.active{color:var(--brand-ink)}
+.brand{position:relative}
+.gear{margin-left:auto;position:relative}
+.gear-btn.active{background:var(--brand-soft);color:var(--brand-ink)}
+.gear-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg);padding:6px;display:flex;flex-direction:column;gap:2px}
+.page-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:-6px 0 20px}
+.page-tab{padding:8px 12px;border-radius:9px 9px 0 0;color:var(--mute);font-weight:600;font-size:13.5px;text-decoration:none!important;border-bottom:2px solid transparent;margin-bottom:-1px}
+.page-tab:hover{color:var(--ink);background:var(--hover)}
+.page-tab.active{color:var(--brand-ink);border-bottom-color:var(--brand-ink)}
+.soon-card{display:flex;gap:16px;align-items:flex-start;color:var(--ink2)}
+.soon-card svg{flex:none;color:var(--brand-ink)}
+.soon-card ul{margin:10px 0 0;padding-left:18px;display:grid;gap:6px}
+.sidebar nav .navlink svg{flex:none}
+.sidebar nav .navlink{overflow-wrap:anywhere;min-width:0}
+.sidebar nav{overflow-x:hidden}
+.brand>div{min-width:0}.gear{flex:none}
+
+/* ---------- Dossiers : trajets ---------- */
+.trip-card{border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:var(--card,#fff)}
+.trip-card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.trip-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px}
+.trip-field{min-width:0}
+@media (max-width:900px){.trip-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.page-tab[aria-selected]{cursor:pointer;border:0;background:none;font:inherit}
+.photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.photo-grid img{width:100%;border-radius:8px;object-fit:cover}
+
+/* ---------- Application chauffeurs (mobile) ---------- */
+.driver-app{min-height:100vh;background:var(--bg,#f6f7f9)}
+.driver-head{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--card,#fff);border-bottom:1px solid var(--line,#e5e7eb)}
+.driver-head>div{flex:1;min-width:0;display:flex;flex-direction:column}
+.driver-head small{color:var(--muted,#6b7280)}
+.driver-pad{padding:14px;max-width:640px;margin:0 auto}
+.driver-pad h2{font-size:15px;margin:18px 0 8px}
+.driver-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.driver-action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:96px;padding:12px;border-radius:12px;border:1px solid var(--line,#e5e7eb);background:var(--card,#fff);font:inherit;font-weight:600;text-align:center;cursor:pointer}
+.driver-action:active{transform:scale(.98)}
+.driver-card{padding:10px 12px;margin-bottom:8px}
+.driver-photo{justify-content:center;cursor:pointer}
+.op-line.frais-line{grid-template-columns:minmax(0,1fr) minmax(0,150px) minmax(0,1.4fr) auto}
+.driver-head small,.driver-head strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.driver-lang{flex:none;padding:6px 10px}
+.driver-lang svg{display:none}

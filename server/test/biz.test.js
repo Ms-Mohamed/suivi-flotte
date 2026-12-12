@@ -53,7 +53,7 @@ test('mission terminée → alimente le résultat du camion ; brouillon/planifi�
   const body = { type: 'interne', client: cl, villeCharge: 'Tanger', villeDecharge: 'Casablanca', dateMission: '2026-05-04', marchandise: 'Textile', tonnage: 25, distance: 340,
     prixUnitaire: 100, fraisChargement: 100, tva: 20, truck: t1, statut: 'planifiee', charges: [{ code: '61420000', montant: 300 }] };
   mission = ok(await post('missions', body, S), 201);
-  assert.match(mission.ref, /^M-0001-2026$/); assert.equal(mission.totalHT, 2600); assert.equal(mission.totalTTC, 3120); assert.equal(mission.coutTotal, 300);
+  assert.match(mission.ref, /^D-2026-001$/); assert.equal(mission.totalHT, 2600); assert.equal(mission.totalTTC, 3120); assert.equal(mission.coutTotal, 300);
   let e = ok(await get(`entries/${t1}/2026-05`)); assert.equal(e.calc.A, 0);
   mission = ok(await put(`missions/${mission._id}`, { ...body, statut: 'terminee' }, S));
   e = ok(await get(`entries/${t1}/2026-05`)); assert.equal(e.calc.A, 2600); assert.equal(e.calc.lignes['61420000'], 300); assert.equal(e.calc.km, 340);
@@ -140,7 +140,7 @@ test('facture annulée libère les missions ; numéro attribué à l’émission
 
 test('rentabilité : par mission, client et véhicule', async () => {
   const r = ok(await get('rentabilite?from=2026-05-01&to=2026-05-31'));
-  const mm = r.parMission.find((x) => x.ref === 'M-0001-2026'); assert.equal(mm.revenu, 2600); assert.equal(mm.cout, 300); assert.equal(mm.marge, 2300);
+  const mm = r.parMission.find((x) => x.ref === 'D-2026-001'); assert.equal(mm.revenu, 2600); assert.equal(mm.cout, 300); assert.equal(mm.marge, 2300);
   const cc = r.parClient.find((x) => x.client === 'Global Import'); assert.equal(cc.revenu, 2600); assert.equal(cc.marge, 2300);
   const vv = r.parVehicule.find((x) => x.immatriculation === 'B1-A-1'); assert.equal(vv.produits, 2600); assert.equal(vv.charges, 300);
 });

@@ -77,6 +77,9 @@ export function buildRouter() {
     if (!(await check(actuel, req.user.passwordHash))) return res.status(400).json({ error: 'Mot de passe actuel incorrect' });
     req.user.passwordHash = await hash(nouveau); await req.user.save(); res.json({ ok: true });
   }));
+  // Compte chauffeur : uniquement l'API de l'application chauffeurs (et la lecture des paramètres d'affichage).
+  r.use((req, res, next) => (req.user.role !== 'chauffeur' || req.path.startsWith('/driver/') || (req.method === 'GET' && req.path === '/settings')
+    ? next() : res.status(403).json({ error: "Accès réservé à l'application chauffeurs" })));
 
   // ---------- Paramètres ----------
   r.get('/settings', wrap(async (_req, res) => res.json(plain(await getSettings()))));
