@@ -1,6 +1,10 @@
 {
-  "installCommand": "npm --prefix client install",
-  "buildCommand": "npm --prefix client run build:demo",
+  "installCommand": "npm install && npm --prefix client install",
+  "buildCommand": "npm --prefix client run build",
   "outputDirectory": "client/dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "functions": { "api/index.js": { "maxDuration": 30, "includeFiles": "{server/src/**,shared/**}" } },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
 }
