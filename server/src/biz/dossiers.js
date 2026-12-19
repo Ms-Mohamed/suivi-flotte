@@ -31,15 +31,68 @@ const loadDossier = async (id) => {
 const viewOne = async (id) => { let q = Mission.findById(id); for (const p of missionPop) q = q.populate(p); return missionView(await q.lean()); };
 
 /** Opérations gasoil / péage / AdBlue des camions du dossier pendant les dates de chaque trajet (hors opérations créées par le dossier lui-même). */
-async function periodOperations(m) {
+/** Fenêtres (camion, du, au) pendant lesquelles un camion travaille pour le dossier : une par trajet, ou celle du dossier s'il n'a pas de trajet. */
+const missionWindows = (m) => {
   const windows = (m.trajets || []).filter((t) => t.truck).map((t) => ({ truck: t.truck, from: t.dateDepart || m.dateMission, to: t.dateArrivee || t.dateDepart || m.dateMission }));
   if (!windows.length && m.truck) windows.push({ truck: m.truck, from: m.dateChargement || m.dateMission, to: m.dateDechargement || m.dateMission });
+  return windows;
+};
+async function periodOperations(m) {
+  const windows = missionWindows(m);
   const ors = windows.map((w) => ({ truck: w.truck, date: { $gte: w.from, $lte: w.to } }));
   const linked = (m.operationsLiees || []).map(String);
   const filter = { supprime: { $ne: true }, 'meta.missionId': { $exists: false }, code: { $in: [CODE_GAZOLE, CODE_PEAGE] } };
   const found = ors.length ? await Operation.find({ ...filter, $or: ors }).populate('truck', 'immatriculation').sort({ date: 1 }).lean() : [];
   const extra = linked.length ? await Operation.find({ _id: { $in: linked, $nin: found.map((o) => o._id) } }).populate('truck', 'immatriculation').lean() : [];
   return [...found, ...extra].map((o) => ({ _id: String(o._id), date: o.date, truck: o.truck, categorie: costCategory(o), montant: o.montant, litres: o.meta?.litres || 0, note: o.note || o.meta?.station || '', lie: linked.includes(String(o._id)) }));
+}
+
+/**
+ * Pour chaque opération {truck, date} : le dossier auquel elle revient. Une dépense n'est rattachée qu'à UN dossier :
+ * 'lie' (un seul dossier couvre ce camion à cette date), 'aucun', 'ambigu' (plusieurs dossiers) ou 'facture' (dossier déjà facturé, intouchable).
+ */
+export async function planDossierLinks(items) {
+  const trucks = [...new Set(items.map((o) => String(o.truck || '')).filter(Boolean))];
+  if (!trucks.length) return items.map(() => ({ etat: 'aucun' }));
+  const missions = await Mission.find({ ...LIVE, $or: [{ 'trajets.truck': { $in: trucks } }, { truck: { $in: trucks } }] });
+  const wins = missions.map((m) => ({ m, w: missionWindows(m.toObject()) }));
+  return items.map((o) => {
+    const hits = wins.filter(({ w }) => w.some((x) => String(x.truck) === String(o.truck) && o.date >= x.from && o.date <= x.to)).map((h) => h.m);
+    if (!hits.length) return { etat: 'aucun' };
+    if (hits.length > 1) return { etat: 'ambigu', refs: hits.map((h) => h.ref) };
+    return { etat: hits[0].facture ? 'facture' : 'lie', mission: hits[0] };
+  });
+}
+/** Rattache des opérations (carburant/péage importées) à leur dossier et recalcule le coût du dossier. Retourne le décompte par cas. */
+export async function linkOpsToDossiers(ops, par) {
+  const plan = await planDossierLinks(ops);
+  const out = { lies: 0, aucun: 0, ambigus: 0, factures: 0 }; const byMission = new Map();
+  plan.forEach((p, i) => {
+    if (p.etat !== 'lie') { out[{ aucun: 'aucun', ambigu: 'ambigus', facture: 'factures' }[p.etat]] += 1; return; }
+    const k = String(p.mission._id); if (!byMission.has(k)) byMission.set(k, { m: p.mission, ops: [] });
+    byMission.get(k).ops.push(ops[i]); out.lies += 1;
+  });
+  for (const { m, ops: list } of byMission.values()) {
+    m.operationsLiees = [...(m.operationsLiees || []), ...list.map((o) => o._id)];
+    const all = await Operation.find({ _id: { $in: m.operationsLiees }, supprime: { $ne: true } }).lean();
+    m.coutsLies = r2(all.reduce((t, o) => t + o.montant, 0));
+    m.coutTotal = missionCost(m, m.coutsLies);
+    m.historique.push({ at: new Date(), par, action: 'couts', details: `${list.length} dépense(s) carburant/péage importée(s) et rattachée(s) automatiquement` });
+    await m.save();
+  }
+  return out;
+}
+
+/** Dossier auquel une opération est rattachée (coûts liés), ou null. */
+export const missionLinkedTo = (opId) => Mission.findOne({ operationsLiees: opId }, { ref: 1 }).lean();
+/** Après modification d'une opération rattachée : recalcule les coûts liés et le coût total du dossier. */
+export async function refreshLinkedCosts(opId) {
+  for (const m of await Mission.find({ operationsLiees: opId })) {
+    const ops = await Operation.find({ _id: { $in: m.operationsLiees }, supprime: { $ne: true } }).lean();
+    m.coutsLies = r2(ops.reduce((s, o) => s + o.montant, 0));
+    m.coutTotal = missionCost(m, m.coutsLies);
+    await m.save();
+  }
 }
 
 const TURNOVER_GROUPS = {
@@ -118,8 +171,12 @@ export function mountDossiers(r) {
   r.put('/missions/:id/couts-lies', canWrite, wrap(async (req, res) => {
     const { operationIds } = z.object({ operationIds: z.array(zId).max(500) }).parse(req.body);
     const m = await loadDossier(req.params.id);
+    if (m.facture) throw httpError(409, 'Dossier déjà facturé : annulez ou supprimez la facture pour modifier ses coûts');
     const ops = await Operation.find({ _id: { $in: operationIds }, supprime: { $ne: true } }).lean();
     if (ops.length !== new Set(operationIds).size) throw httpError(404, 'Opération introuvable');
+    // Une dépense n'est rattachée qu'à un seul dossier (sinon elle serait comptée dans deux marges).
+    const taken = await Mission.findOne({ _id: { $ne: m._id }, operationsLiees: { $in: ops.map((o) => o._id) } }, { ref: 1 }).lean();
+    if (taken) throw httpError(409, `Une de ces dépenses est déjà rattachée au dossier ${taken.ref}`);
     m.operationsLiees = ops.map((o) => o._id);
     m.coutsLies = r2(ops.reduce((s, o) => s + o.montant, 0));
     m.coutTotal = missionCost(m, m.coutsLies);
@@ -137,7 +194,7 @@ export function mountDossiers(r) {
     const map = new Map();
     for (const m of docs) {
       const [key, label] = keyOf(m);
-      const cur = map.get(key) || { key, label, n: 0, ca: 0, couts: 0 };
+      const cur = map.get(key) || { key, label, n: 0, ca: 0, couts: 0, ...(group === 'dossier' ? { dossierId: String(m._id) } : {}) };
       cur.n += 1; cur.ca = r2(cur.ca + (m.totalHT || 0)); cur.couts = r2(cur.couts + (m.coutTotal || 0));
       map.set(key, cur);
     }

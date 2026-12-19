@@ -3,13 +3,13 @@ import crypto from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { requireRole } from '../auth.js';
 import { Truck, Entry, Operation, getSettings } from '../models.js';
-import { CODE_GAZOLE, MONTH_RE, montantBase, isOpsMonth, OPS_CODES, addMonths } from '../../../shared/calc.js';
+import { CODE_GAZOLE, MONTH_RE, montantBase, isOpsMonth, OPS_CODES, addMonths, localDate } from '../../../shared/calc.js';
 import { r2 } from '../../../shared/doc.js';
 import { wrap, httpError, plain } from './util.js';
 import { Depense, Mission, Bulletin } from './models.js';
-import { plateKey } from '../importer.js';
+import { looseKey, as24PlateKey, pdfRows, parseAs24, nievesColumns, parseNieves } from './fuelFormats.js';
 import { rawUpload } from './files.js';
-import { CODE_PEAGE, costCategory, dayRange } from './dossiers.js';
+import { CODE_PEAGE, costCategory, dayRange, refreshLinkedCosts, planDossierLinks, linkOpsToDossiers } from './dossiers.js';
 
 /** Catégories de coûts camion de la feuille Excel → compte du plan comptable. */
 export const TRUCK_COST_CODES = { maintenance: '61330000', pneus: '61222000', diesel: CODE_GAZOLE, adblue: CODE_GAZOLE, peage: CODE_PEAGE, insurance: '61340000', lease: '61310000', deprication: '61900000' };
@@ -20,7 +20,7 @@ const VARIABLE = new Set(OPS_CODES);
 const emptyCats = () => Object.fromEntries(TRUCK_CATS.map((c) => [c, 0]));
 
 function monthRange(q) {
-  const from = q.from || new Date().toISOString().slice(0, 7); const to = q.to || from;
+  const from = q.from || localDate().slice(0, 7); const to = q.to || from;
   if (!MONTH_RE.test(from) || !MONTH_RE.test(to) || to < from) throw httpError(400, 'Période invalide (AAAA-MM)');
   const months = []; for (let m = from; m <= to && months.length < 120; m = addMonths(m, 1)) months.push(m);
   return { from, to, months };
@@ -97,33 +97,64 @@ async function readTable(buf, filename) {
   throw httpError(400, 'Format non accepté (XLSX ou CSV)');
 }
 
-/** Lit la facture : repère les colonnes, rattache chaque ligne à un camion et à une catégorie (gasoil / AdBlue / péage). */
-async function parseFuelInvoice(buf, filename, fournisseur) {
+/** Lit un relevé et le ramène à des lignes normalisées : PDF AS24 (carburant + télépéage), Excel Nieves, ou tableau générique (CSV/Excel Shell…). */
+async function readStatement(buf, filename, fournisseur) {
+  if (/\.pdf$/i.test(filename)) {
+    if (!buf.subarray(0, 4).toString('latin1').startsWith('%PDF')) throw httpError(400, 'PDF invalide');
+    const { rows, controle } = parseAs24(await pdfRows(buf));
+    if (!rows.length) throw httpError(400, 'Aucune transaction AS24 reconnue dans ce PDF');
+    return { fournisseur: 'as24', eur: true, rows, controle, keyOf: as24PlateKey };
+  }
   const table = await readTable(buf, filename);
   if (table.length < 2) throw httpError(400, 'Aucune ligne à importer');
+  const nc = nievesColumns(table[0]);
+  if (nc) return { fournisseur: 'nieves', eur: true, ...parseNieves(table, nc), keyOf: looseKey };
+  if (fournisseur === 'auto') throw httpError(400, 'Format non reconnu : choisissez le fournisseur (Nieves, Shell ou AS24)');
   const head = table[0].map(norm); const col = {};
   for (const [k, re] of Object.entries(HEADERS)) { const i = head.findIndex((h, idx) => re.test(h) && !Object.values(col).includes(idx)); if (i >= 0) col[k] = i; }
   for (const k of ['date', 'plate', 'montant']) if (col[k] === undefined) throw httpError(400, `Colonne introuvable : ${k === 'plate' ? 'immatriculation' : k} (en-têtes reconnus : date, immatriculation/kenteken, produit, litres, montant)`);
-  const trucks = new Map((await Truck.find({}).lean()).map((t) => [plateKey(t.immatriculation), t]));
+  const rows = table.slice(1).map((r, i) => ({ r, i })).filter(({ r }) => r.some((c) => String(c ?? '').trim())).slice(0, 5000).map(({ r, i }) => {
+    const montant = r2(toNumber(r[col.montant])); const ref = col.ref !== undefined ? String(r[col.ref] ?? '').trim() : '';
+    return { ligne: i + 2, date: toDate(r[col.date]), heure: '', plate: String(r[col.plate] ?? '').trim(), product: col.product !== undefined ? String(r[col.product] ?? '') : 'Diesel', litres: col.litres !== undefined ? toNumber(r[col.litres]) : 0, ht: montant, ttc: montant, ref, uid: ref, station: '' };
+  });
+  return { fournisseur, eur: false, rows, controle: null, keyOf: looseKey };
+}
+
+/** Lit la facture : rattache chaque ligne à un camion (par plaque) et à une catégorie (gasoil / AdBlue / péage), convertit les EUR en MAD. */
+async function parseFuelInvoice(buf, filename, fournisseur, base = 'ht') {
+  const src = await readStatement(buf, filename, fournisseur);
+  fournisseur = src.fournisseur;
+  const taux = src.eur ? Number(plain(await getSettings()).tauxEurMad) || 10.8 : 1;
+  const trucks = new Map((await Truck.find({}).lean()).map((t) => [looseKey(t.immatriculation), t]));
   const seen = new Map();
-  const rows = table.slice(1).filter((r) => r.some((c) => String(c ?? '').trim())).slice(0, 5000).map((r, i) => {
-    const date = toDate(r[col.date]); const plate = String(r[col.plate] ?? '').trim(); const product = col.product !== undefined ? String(r[col.product] ?? '') : 'Diesel';
-    const litres = col.litres !== undefined ? toNumber(r[col.litres]) : 0; const montant = r2(toNumber(r[col.montant])); const truck = trucks.get(plateKey(plate));
-    const categorie = fuelCategory(product); const ref = col.ref !== undefined ? String(r[col.ref] ?? '').trim() : '';
-    const base = [fournisseur, date, plateKey(plate), norm(product), litres, montant, ref].join('|');
-    const n = (seen.get(base) || 0) + 1; seen.set(base, n);
-    const erreur = !date ? 'Date illisible' : !truck ? `Camion ${plate || '?'} inconnu` : !(montant > 0) ? 'Montant manquant' : '';
-    return { ligne: i + 2, date, immatriculation: plate, truck: truck ? String(truck._id) : null, produit: product, categorie, litres, montant, ref, ok: !erreur, erreur, importKey: crypto.createHash('sha1').update(`${base}|${n}`).digest('hex') };
+  const rows = src.rows.slice(0, 5000).map((x, i) => {
+    const truck = trucks.get(src.keyOf(x.plate)); const categorie = fuelCategory(x.product);
+    const origine = r2(base === 'ttc' ? x.ttc : x.ht); const montant = r2(origine * taux);
+    const k = [fournisseur, x.date, x.heure, src.keyOf(x.plate), norm(x.product), x.litres, x.ht, x.uid].join('|');
+    const n = (seen.get(k) || 0) + 1; seen.set(k, n);
+    const erreur = !x.date ? 'Date illisible' : !truck ? `Camion ${x.plate || '?'} inconnu` : !(montant > 0) ? 'Montant manquant' : '';
+    return { ligne: x.ligne || i + 1, date: x.date, heure: x.heure, immatriculation: x.plate, truck: truck ? String(truck._id) : null, produit: x.product, categorie, litres: x.litres, montant, origine, devise: src.eur ? 'EUR' : '', taux, ref: x.ref, lieu: x.station, ok: !erreur, erreur, importKey: crypto.createHash('sha1').update(`${k}|${n}`).digest('hex') };
   });
   const existing = new Set((await Operation.find({ 'meta.importKey': { $in: rows.map((x) => x.importKey) } }, { 'meta.importKey': 1 }).lean()).map((o) => o.meta.importKey));
   for (const x of rows) if (existing.has(x.importKey)) { x.doublon = true; x.ok = false; x.erreur = 'Déjà importée'; }
-  return rows;
+  // Plein déjà déclaré par le chauffeur (application) et validé : la ligne de facture le complète au lieu d'en créer un second.
+  const fuel = rows.filter((x) => x.ok && x.categorie !== 'peage' && x.litres > 0);
+  if (fuel.length) {
+    const dates = fuel.map((x) => x.date).sort();
+    const driverOps = await Operation.find({ kind: 'plein', supprime: { $ne: true }, 'meta.driverLogId': { $exists: true }, 'meta.importKey': { $exists: false }, date: { $gte: dates[0], $lte: dates[dates.length - 1] } }).lean();
+    const used = new Set();
+    for (const x of fuel) {
+      const op = driverOps.find((o) => !used.has(String(o._id)) && String(o.truck) === x.truck && o.date === x.date && Math.abs((o.meta?.litres || 0) - x.litres) <= x.litres * 0.02);
+      if (op) { used.add(String(op._id)); x.fusion = String(op._id); x.info = 'Plein déjà déclaré par le chauffeur : complété avec le montant de la facture'; }
+    }
+  }
+  return { rows, fournisseur, controle: src.controle, taux: src.eur ? taux : null };
 }
 const opFromRow = (x, fournisseur, par) => ({
   truck: x.truck, date: x.date, month: x.date.slice(0, 7), montant: x.montant, km: 0, createdBy: par,
   code: x.categorie === 'peage' ? CODE_PEAGE : CODE_GAZOLE, kind: x.categorie === 'peage' ? 'voyage' : 'plein',
   note: `${FOURNISSEURS[fournisseur]} — ${x.produit}`.slice(0, 200), voyage: '',
-  meta: { source: 'externe', station: FOURNISSEURS[fournisseur], bon: x.ref, produit: x.categorie, litres: x.litres, prixLitre: x.litres ? r2(x.montant / x.litres) : 0, importKey: x.importKey, fournisseur },
+  meta: { source: 'externe', station: FOURNISSEURS[fournisseur], bon: x.ref, produit: x.categorie, litres: x.litres, prixLitre: x.litres ? r2(x.montant / x.litres) : 0, importKey: x.importKey, fournisseur, lieu: x.lieu, heure: x.heure, ...(x.devise ? { devise: x.devise, montantOrigine: x.origine, tauxEur: x.taux } : {}) },
   historique: [{ at: new Date(), par, action: 'import' }],
 });
 
@@ -138,7 +169,7 @@ export function mountCouts(r) {
 
   r.get('/couts/global', wrap(async (req, res) => {
     const range = dayRange(req.query);
-    const from = req.query.from || `${new Date().getFullYear()}-01-01`; const to = req.query.to || new Date().toISOString().slice(0, 10);
+    const from = req.query.from || `${new Date().getFullYear()}-01-01`; const to = req.query.to || localDate();
     const { months } = monthRange({ from: from.slice(0, 7), to: to.slice(0, 7) });
     const [deps, missions, bulletins, trucks] = await Promise.all([
       Depense.find({ truck: null, date: { $gte: from, $lte: to } }).sort({ date: -1 }).lean(),
@@ -150,7 +181,7 @@ export function mountCouts(r) {
     const lignes = {
       office: deps.map((d) => ({ date: d.date, libelle: d.libelle, categorie: d.categorie, montant: d.montant })),
       trucks: trucks.items.filter((t) => t.total).map((t) => ({ libelle: t.immatriculation, montant: t.total, detail: t.byCat })),
-      shipments: missions.filter((m) => inR(m.dateMission)).map((m) => ({ date: m.dateMission, libelle: `${m.ref} — ${m.client?.nom || ''}`, montant: r2((m.coutTotal || 0) - (m.coutsLies || 0)) })).filter((x) => x.montant),
+      shipments: missions.filter((m) => inR(m.dateMission)).map((m) => ({ date: m.dateMission, libelle: `${m.ref} — ${m.client?.nom || ''}`, montant: r2((m.coutTotal || 0) - (m.coutsLies || 0) - (m.trajets || []).reduce((s, t) => s + (t.depensesChauffeur || 0), 0)) })).filter((x) => x.montant),
       deplacement: missions.flatMap((m) => (m.trajets || []).map((t) => ({ date: t.dateDepart || m.dateMission, libelle: `${m.ref} ${[t.depart, t.arrivee].filter(Boolean).join(' → ')}`, montant: t.depensesChauffeur || 0 }))).filter((x) => x.montant && inR(x.date)),
       salary: bulletins.map((b) => ({ date: b.periode, libelle: b.employe?.nom || '', montant: b.brut })),
     };
@@ -160,16 +191,31 @@ export function mountCouts(r) {
 
   const canImport = requireRole('saisie');
   const fuelImport = (commit) => wrap(async (req, res) => {
-    const fournisseur = String(req.query.fournisseur || '');
-    if (!FOURNISSEURS[fournisseur]) throw httpError(400, 'Fournisseur inconnu (Nieves, Shell ou AS24)');
+    const demande = String(req.query.fournisseur || 'auto');
+    if (demande !== 'auto' && !FOURNISSEURS[demande]) throw httpError(400, 'Fournisseur inconnu (Nieves, Shell ou AS24)');
+    const base = req.query.base === 'ttc' ? 'ttc' : 'ht';
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw httpError(400, 'Fichier vide');
     let filename; try { filename = decodeURIComponent(String(req.headers['x-filename'] || '')); } catch { throw httpError(400, 'Nom de fichier invalide'); }
-    const rows = await parseFuelInvoice(req.body, filename, fournisseur);
+    const { rows, fournisseur, controle, taux } = await parseFuelInvoice(req.body, filename, demande, base);
     const valid = rows.filter((x) => x.ok);
     const kpis = { lignes: rows.length, valides: valid.length, erreurs: rows.length - valid.length, montant: r2(valid.reduce((s, x) => s + x.montant, 0)) };
-    if (!commit) return res.json({ rows, kpis });
-    if (valid.length) await Operation.insertMany(valid.map((x) => opFromRow(x, fournisseur, req.user.nom || req.user.email)));
-    res.json({ crees: valid.length, ignores: rows.length - valid.length, kpis });
+    const inconnus = [...new Set(rows.filter((x) => !x.truck).map((x) => x.immatriculation || '?'))];
+    if (!commit) {
+      const plan = await planDossierLinks(valid);
+      valid.forEach((x, i) => { x.dossier = plan[i].mission?.ref || ''; x.dossierEtat = plan[i].etat; x.dossierRefs = plan[i].refs; });
+    }
+    if (!commit) return res.json({ rows, kpis, fournisseur, fournisseurNom: FOURNISSEURS[fournisseur], controle, taux, inconnus });
+    const par = req.user.nom || req.user.email;
+    const fresh = valid.filter((x) => !x.fusion);
+    const created = fresh.length ? await Operation.insertMany(fresh.map((x) => opFromRow(x, fournisseur, par))) : [];
+    const dossiers = await linkOpsToDossiers(created, par);
+    for (const x of valid.filter((v) => v.fusion)) {
+      const o = opFromRow(x, fournisseur, par);
+      await Operation.updateOne({ _id: x.fusion }, { $set: { montant: o.montant, 'meta.importKey': o.meta.importKey, 'meta.station': o.meta.station, 'meta.bon': o.meta.bon, 'meta.fournisseur': fournisseur, 'meta.prixLitre': o.meta.prixLitre, 'meta.source': 'externe' },
+        $push: { historique: { at: new Date(), par, action: 'import', details: `Montant de la facture ${o.meta.station}` } } });
+      await refreshLinkedCosts(x.fusion);
+    }
+    res.json({ crees: fresh.length, completes: valid.length - fresh.length, ignores: rows.length - valid.length, kpis, fournisseur, inconnus, dossiers });
   });
   r.post('/import-carburant/apercu', canImport, rawUpload, fuelImport(false));
   r.post('/import-carburant/valider', canImport, rawUpload, fuelImport(true));
