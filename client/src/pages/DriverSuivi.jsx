@@ -1,7 +1,7 @@
 // Bureau : tableau de bord du jour des chauffeurs — une carte par chauffeur ; un clic ouvre sa page complète (DriverDay.jsx).
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Camera, ChevronLeft, ChevronRight, Fuel, MessageSquare, Phone, RefreshCw, Wallet } from 'lucide-react';
+import { AlertTriangle, Camera, ChevronLeft, ChevronRight, ExternalLink, Fuel, MessageSquare, Phone, RefreshCw, Smartphone, Wallet } from 'lucide-react';
 import { api } from '../api.js';
 import { Kpi, Spinner, useToast } from '../components.jsx';
 import { Pill } from '../crud.jsx';
@@ -63,6 +63,7 @@ export default function DriverSuivi({ tabs, onOpenLogs }) {
           <div className="dd-datenav"><button className="icon-btn" onClick={() => setDate(shiftDay(date, -1))} aria-label={L('Previous day', 'Jour précédent')}><ChevronLeft size={18} /></button>
             <input type="date" value={date} max={todayIso()} onChange={(e) => e.target.value && setDate(e.target.value)} />
             <button className="icon-btn" disabled={date >= todayIso()} onClick={() => setDate(shiftDay(date, 1))} aria-label={L('Next day', 'Jour suivant')}><ChevronRight size={18} /></button></div>
+          <a className="btn" href="/chauffeur/" target="_blank" rel="noopener" title={`${window.location.origin}/chauffeur/`}><Smartphone size={15} /> {L('Phone app', 'Application mobile')} <ExternalLink size={13} /></a>
           <button className="btn" onClick={load} aria-label={L('Refresh', 'Actualiser')}><RefreshCw size={15} /></button></div>
       </div>
       {!data ? <div className="center"><Spinner /></div> : (
