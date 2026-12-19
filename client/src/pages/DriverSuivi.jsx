@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Banknote, Phone, Fuel, Wallet, Camera, AlertTriangle, MessageSquare, RefreshCw } from 'lucide-react';
-import { api, getToken, DEMO } from '../api.js';
+import { api, getToken } from '../api.js';
 import { Spinner, useToast } from '../components.jsx';
 import { Pill } from '../crud.jsx';
 import { n2, fmtDate, L } from '../format.js';
@@ -50,7 +50,6 @@ function Thumb({ log, n, onOpen }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     let live = true, made = '';
-    if (DEMO) { setUrl(`data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='480' height='480'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#1e3a8a'/><stop offset='1' stop-color='#22d3ee'/></linearGradient></defs><rect width='480' height='480' fill='url(#g)'/><text x='240' y='250' font-size='34' fill='white' text-anchor='middle' font-family='sans-serif'>Photo démo ${n + 1}</text></svg>`)}`); return undefined; }
     fetch(`/api/driver-logs/${log._id}/photos/${n}`, { headers: { Authorization: `Bearer ${getToken()}` } })
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('photo'))))
       .then((b) => { made = URL.createObjectURL(b); if (live) setUrl(made); }).catch(() => {});
