@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, FileDown } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { api } from '../api.js';
 import { Kpi, Plate, Spinner, Empty, useToast } from '../components.jsx';
-import { dhs, n0, n2, monthShort, monthLong, compact, tone } from '../format.js';
+import { dhs, n0, n2, monthShort, monthLong, compact, tone, CUR_LABEL, mny0 } from '../format.js';
 
 export default function Reports() {
   const [year, setYear] = useState(new Date().getFullYear());
@@ -13,12 +13,13 @@ export default function Reports() {
   useEffect(() => { setD(null); api(`/reports/annual?year=${year}`).then(setD).catch((e) => toast(e.message, 'err')); }, [year]); // eslint-disable-line
 
   const exportCsv = () => {
-    const head = ['Camion', ...d.months.map(monthShort), 'Total'];
+    const head = ['Camion', ...d.months.map(monthShort), 'Total (MAD)'];
+    const cell = (x) => { let s = String(x).replace('.', ','); if (/^[=+\-@]/.test(s) && Number.isNaN(Number(s.replace(',', '.')))) s = `'${s}`; return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const lines = d.rows.map((r) => [r.truck.immatriculation, ...r.cells.map((c) => (c ? c.net : '')), r.total.net]);
     lines.push(['FLOTTE', ...d.colTotals, d.grand]);
-    const csv = [head, ...lines].map((l) => l.map((x) => String(x).replace('.', ',')).join(';')).join('\n');
+    const csv = [head, ...lines].map((l) => l.map(cell).join(';')).join('\n');
     const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `rapport-${year}.csv` }); a.click(); URL.revokeObjectURL(url);
+    const a = Object.assign(document.createElement('a'), { href: url, download: `rapport-${year}-MAD.csv` }); a.click(); URL.revokeObjectURL(url);
   };
 
   const A = d?.rows.reduce((s, r) => s + r.total.A, 0) || 0, B = d?.rows.reduce((s, r) => s + r.total.B, 0) || 0;
@@ -55,7 +56,7 @@ export default function Reports() {
             </ResponsiveContainer>
           </section>
           <section className="card">
-            <div className="card-head"><h3>Résultat net par camion et par mois (DHS)</h3></div>
+            <div className="card-head"><h3>Résultat net par camion et par mois ({CUR_LABEL})</h3></div>
             <div className="table-wrap">
               <table className="tbl heat">
                 <thead><tr><th>Camion</th>{d.months.map((m) => <th key={m} className="r">{monthShort(m)}</th>)}<th className="r">Total</th></tr></thead>
@@ -65,13 +66,13 @@ export default function Reports() {
                       <td><Plate>{r.truck.immatriculation}</Plate></td>
                       {r.cells.map((c, i) => {
                         const a = c ? Math.min(0.5, (Math.abs(c.net) / maxAbs) * 0.55 + 0.06) : 0;
-                        return <td key={i} className={`r ${c ? tone(c.net) : 'muted'}`} style={c ? { background: `${c.net < 0 ? 'rgba(217,45,32,' : 'rgba(14,159,110,'}${a})` } : undefined}>{c ? (<Link to={`/camion/${r.truck._id}/${d.months[i]}`}>{n0(c.net)}</Link>) : '·'}</td>;
+                        return <td key={i} className={`r ${c ? tone(c.net) : 'muted'}`} style={c ? { background: `${c.net < 0 ? 'rgba(217,45,32,' : 'rgba(14,159,110,'}${a})` } : undefined}>{c ? (<Link to={`/camion/${r.truck._id}/${d.months[i]}`}>{mny0(c.net)}</Link>) : '·'}</td>;
                       })}
-                      <td className={`r ${tone(r.total.net)}`}><b>{n0(r.total.net)}</b></td>
+                      <td className={`r ${tone(r.total.net)}`}><b>{mny0(r.total.net)}</b></td>
                     </tr>
                   ))}
                 </tbody>
-                <tfoot><tr><td>FLOTTE</td>{d.colTotals.map((v, i) => { const has = d.rows.some((r) => r.cells[i]); return <td key={i} className={`r ${has ? tone(v) : 'muted'}`}>{has ? n0(v) : '·'}</td>; })}<td className={`r ${tone(d.grand)}`}>{n0(d.grand)}</td></tr></tfoot>
+                <tfoot><tr><td>FLOTTE</td>{d.colTotals.map((v, i) => { const has = d.rows.some((r) => r.cells[i]); return <td key={i} className={`r ${has ? tone(v) : 'muted'}`}>{has ? mny0(v) : '·'}</td>; })}<td className={`r ${tone(d.grand)}`}>{mny0(d.grand)}</td></tr></tfoot>
               </table>
             </div>
           </section>

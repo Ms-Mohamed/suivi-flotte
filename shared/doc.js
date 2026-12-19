@@ -37,7 +37,7 @@ export function calcMission(m = {}) {
 }
 
 /** Statut de règlement d'un document : payee | partielle | impayee | en_retard. */
-export function statutReglement({ totalTTC = 0, paye = 0, avoirs = 0, echeance = '', today = new Date().toISOString().slice(0, 10) }) {
+export function statutReglement({ totalTTC = 0, paye = 0, avoirs = 0, echeance = '', today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) }) {
   const reste = r2(num(totalTTC) - num(paye) - num(avoirs));
   if (num(totalTTC) > 0 && reste <= 0.005) return { reste: 0, statut: 'payee' };
   const base = num(paye) > 0 ? 'partielle' : 'impayee';

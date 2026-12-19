@@ -1,4 +1,5 @@
 // Menus « deplacement » (vue par chauffeur / dossier), « control cash » (relevé bancaire rapproché) et « TMSA ».
+import crypto from 'node:crypto';
 import { z } from 'zod';
 import { requireRole } from '../auth.js';
 import { r2 } from '../../../shared/doc.js';
@@ -12,6 +13,9 @@ import { splitCsv, toNumber, toDate } from './couts.js';
 
 export const TMSA_TYPES = { inspection: 'Inspection', audit: 'Audit', formation: 'Formation', incident: 'Incident', maintenance: 'Maintenance', autre: 'Autre' };
 const MATCH_DAYS = 10;
+const LINK_MODELS = { paiement: Paiement, paiement_fournisseur: PaiementFournisseur, paiement_st: PaiementST, caisse: Caisse };
+/** Empreinte d'une ligne de relevé ; n distingue les lignes identiques d'un même fichier. */
+const bankKey = (d, n) => crypto.createHash('sha1').update([d.date, d.sens, d.montant, d.libelle, d.reference, n].join('|')).digest('hex');
 
 /** Déplacements : avances remises et dépenses du chauffeur, par chauffeur et par dossier. */
 async function deplacements(q) {
@@ -62,7 +66,15 @@ export function mountTresorerie(r) {
 
   mountCrud(r, {
     path: '/releve-bancaire', Model: ReleveBancaire, body: lineBody, sort: { date: -1, createdAt: -1 }, dateField: 'date', filters: ['sens', 'pointe'], search: ['libelle', 'reference', 'lien.libelle'],
-    pre: (b) => { if (!b.pointe) b.lien = { type: '', id: '', libelle: '' }; },
+    pre: async (b, req, ex) => {
+      if (!b.pointe) { b.lien = { type: '', id: '', libelle: '' }; return; }
+      if (!b.lien?.id) return;                       // pointée à la main, sans mouvement rattaché
+      // Le mouvement rapproché doit exister et n'être rapproché qu'une fois.
+      const M = LINK_MODELS[b.lien.type];
+      if (!M || !isId(b.lien.id) || !(await M.exists({ _id: b.lien.id }))) throw httpError(404, 'Mouvement rapproché introuvable');
+      const dup = await ReleveBancaire.findOne({ 'lien.type': b.lien.type, 'lien.id': b.lien.id, ...(ex ? { _id: { $ne: ex._id } } : {}) }).lean();
+      if (dup) throw httpError(409, `Ce mouvement est déjà rapproché de la ligne du ${dup.date} (${dup.libelle})`);
+    },
     summary: (docs) => {
       const s = (f) => r2(docs.filter(f).reduce((a, d) => a + d.montant, 0));
       return { kpis: { total: docs.length, pointees: docs.filter((d) => d.pointe).length, nonPointees: docs.filter((d) => !d.pointe).length, credit: s((d) => d.sens === 'credit'), debit: s((d) => d.sens === 'debit') } };
@@ -86,8 +98,13 @@ export function mountTresorerie(r) {
       const signed = c.montant >= 0 ? toNumber(r0[c.montant]) : toNumber(r0[c.credit]) - toNumber(r0[c.debit]);
       return { date: toDate(r0[c.date]), libelle: String(r0[c.libelle] || '').slice(0, 200), reference: c.ref >= 0 ? String(r0[c.ref] || '').slice(0, 60) : '', montant: r2(Math.abs(signed)), sens: signed >= 0 ? 'credit' : 'debit' };
     }).filter((d) => d.date && d.libelle && d.montant > 0);
-    if (docs.length) await ReleveBancaire.insertMany(docs);
-    res.json({ crees: docs.length, ignores: rows.length - 1 - docs.length });
+    // Réimporter le même relevé (ou un relevé qui chevauche) ne recrée pas les lignes déjà présentes.
+    const seen = new Map();
+    for (const d of docs) { const base = bankKey(d, 0); const n = (seen.get(base) || 0) + 1; seen.set(base, n); d.importKey = bankKey(d, n); }
+    const existing = new Set((await ReleveBancaire.find({ importKey: { $in: docs.map((d) => d.importKey) } }, { importKey: 1 }).lean()).map((d) => d.importKey));
+    const fresh = docs.filter((d) => !existing.has(d.importKey));
+    if (fresh.length) await ReleveBancaire.insertMany(fresh);
+    res.json({ crees: fresh.length, doublons: docs.length - fresh.length, ignores: rows.length - 1 - fresh.length });
   }));
 
   mountCrud(r, {

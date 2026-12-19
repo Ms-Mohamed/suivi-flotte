@@ -73,6 +73,8 @@ const settingsSchema = new Schema({
   dateBascule: { type: String, default: '', match: /^(\d{4}-(0[1-9]|1[0-2]))?$/ },
   // Écart de consommation (% au-dessus de la référence du camion) à partir duquel un plein est signalé
   seuilSurconso: { type: Number, default: 10, min: 0, max: 200 },
+  // Taux de change d'affichage : 1 EUR = X MAD (bouton MAD / EUR du menu ; les montants enregistrés restent en MAD)
+  tauxEurMad: { type: Number, default: 10.8, min: 0.01, max: 1000 },
   entreprise: { type: Schema.Types.Mixed, default: {} },   // en-tête des documents : adresse, ICE, IF, RC, patente, CNSS, tél, e-mail, RIB, mentions
   paie: { type: Schema.Types.Mixed, default: {} },   // taux de paie (CNSS, AMO, plafond, majoration heures sup.)
 }, { timestamps: true });

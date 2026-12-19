@@ -3,7 +3,7 @@ import { Plus, Trash2, History, Save } from 'lucide-react';
 import { api } from '../api.js';
 import { PLAN } from '../../../shared/calc.js';
 import { Modal, NumInput, useToast } from '../components.jsx';
-import { fmtDateTime, n2 } from '../format.js';
+import { fmtDateTime, n2, mny, CUR_LABEL } from '../format.js';
 
 const LAST = 'sf_last_op';
 export const readLast = () => { try { return JSON.parse(localStorage.getItem(LAST) || '{}'); } catch { return {}; } };
@@ -42,7 +42,7 @@ export default function OperationForm({ trucks, initial = {}, edit, onClose, onS
 
   useEffect(() => { if (edit) api(`/operations/${edit.id}`).then((r) => setHist(r.historique)).catch(() => {}); }, [edit]);
 
-  const warn = (list = []) => list.forEach((w) => toast(`Attention : « ${w.compte} » a déjà ${n2(w.montantFiche)} DHS dans la fiche de ${w.month}. L’opération s’y ajoute : vérifiez qu’il n’y a pas de double comptage.`, 'err'));
+  const warn = (list = []) => list.forEach((w) => toast(`Attention : « ${w.compte} » a déjà ${mny(w.montantFiche)} ${CUR_LABEL} dans la fiche de ${w.month}. L’opération s’y ajoute : vérifiez qu’il n’y a pas de double comptage.`, 'err'));
   const submit = async (keepOpen) => {
     if (!f.truck) return toast('Choisissez le camion', 'err');
     setBusy(true);
@@ -99,7 +99,7 @@ export default function OperationForm({ trucks, initial = {}, edit, onClose, onS
               {QUICK.filter((c) => !lines.some((l) => l.code === c)).map((c) => <button type="button" key={c} className="chip-btn" onClick={() => setLines((x) => [...x, row(c)])}><Plus size={12} /> {LABEL[c]}</button>)}
               <button type="button" className="chip-btn" onClick={() => setLines((x) => [...x, row('61330000')])}><Plus size={12} /> Autre ligne</button>
             </div>
-            <div className="op-total"><span>Résultat de ce voyage</span><b className={total < 0 ? 'neg' : total > 0 ? 'pos' : ''}>{n2(total)} DHS</b></div>
+            <div className="op-total"><span>Résultat de ce voyage</span><b className={total < 0 ? 'neg' : total > 0 ? 'pos' : ''}>{mny(total)} {CUR_LABEL}</b></div>
           </div>
         )}
 
@@ -111,7 +111,7 @@ export default function OperationForm({ trucks, initial = {}, edit, onClose, onS
             {hist.map((h, i) => (
               <div key={i}><span>{fmtDateTime(h.at)} · {h.par}</span>
                 <em>{{ creation: 'Création', modification: 'Modification', suppression: 'Suppression', restauration: 'Restauration' }[h.action] || h.action}</em>
-                {h.action === 'modification' && h.avant && <small className="muted"> avant : {h.avant.date} · {LABEL[h.avant.code] || h.avant.code} · {n2(h.avant.montant)} DHS{h.avant.km ? ` · ${h.avant.km} km` : ''}{h.avant.voyage ? ` · ${h.avant.voyage}` : ''}</small>}
+                {h.action === 'modification' && h.avant && <small className="muted"> avant : {h.avant.date} · {LABEL[h.avant.code] || h.avant.code} · {mny(h.avant.montant)} {CUR_LABEL}{h.avant.km ? ` · ${h.avant.km} km` : ''}{h.avant.voyage ? ` · ${h.avant.voyage}` : ''}</small>}
               </div>
             ))}
           </div>

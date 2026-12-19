@@ -15,7 +15,8 @@ const addD = (n) => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.g
 const PDF = Buffer.from('%PDF-1.4\n%test\n');
 const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
 let app, A, S, L, t1, t2, cl, emp, dossier;
-const H = (t) => ({ Authorization: `Bearer ${t}` });
+// Ces scénarios partent d'une caisse vide : les sorties d'espèces sont confirmées (cf. workflow.test.js pour la confirmation elle-même).
+const H = (t) => ({ Authorization: `Bearer ${t}`, 'X-Confirm-Caisse': '1' });
 const ok = (r, s = 200) => { assert.equal(r.status, s, JSON.stringify(r.body)); return r.body; };
 const post = (p, body, who = A) => request(app).post(`/api/${p}`).set(who).send(body);
 const put = (p, body, who = A) => request(app).put(`/api/${p}`).set(who).send(body);
@@ -52,11 +53,12 @@ test('a dossier holds trips, km camion / km client, costs and gets a D-number an
   }, S), 201);
   assert.match(dossier.ref, /^D-\d{4}-\d{3}$/);
   assert.equal(dossier.totalHT, (340 + 2250) * 12);
-  assert.equal(dossier.coutTotal, 550);
-  assert.equal(dossier.marge, dossier.totalHT - 550);
+  // 550 de frais du dossier + 1200 de dépenses du chauffeur (frais de route, saisis sur le trajet)
+  assert.equal(dossier.coutTotal, 550 + 1200);
+  assert.equal(dossier.marge, dossier.totalHT - 1750);
   assert.equal(dossier.historique.length, 1);
   assert.equal(dossier.historique[0].action, 'creation');
-  const upd = ok(await put(`missions/${dossier._id}`, { ...dossier, client: cl, truck: t1, observation: 'urgent', trajets: dossier.trajets.map((t) => ({ ...t, truck: t.truck?._id || t.truck, chauffeur: t.chauffeur?._id || t.chauffeur || null })) }, S));
+  const upd = ok(await put(`missions/${dossier._id}`, { ...dossier, client: cl, truck: t1, chauffeur: emp, observation: 'urgent', trajets: dossier.trajets.map((t) => ({ ...t, truck: t.truck?._id || t.truck, chauffeur: t.chauffeur?._id || t.chauffeur || null })) }, S));
   assert.equal(upd.historique.length, 2);
   assert.equal(upd.historique[1].par, 'saisie');
 });
@@ -100,7 +102,7 @@ test('diesel / toll / adblue of the trip period are suggested, then linked into 
   assert.ok(s.items.every((o) => !o.lie));
   const d = ok(await put(`missions/${dossier._id}/couts-lies`, { operationIds: s.items.map((o) => o._id) }, S));
   assert.equal(d.coutsLies, 1290);
-  assert.equal(d.coutTotal, 550 + 1290);
+  assert.equal(d.coutTotal, 550 + 1200 + 1290);
   assert.equal(ok(await get(`missions/${dossier._id}/couts-periode`)).items.filter((o) => o.lie).length, 2);
   assert.equal((await put(`missions/${dossier._id}/couts-lies`, { operationIds: ['nope'] }, S)).status, 400);
 });
@@ -118,7 +120,7 @@ test('turnover per dossier / week / month / truck / client', async () => {
 
 test('two dossiers on one invoice', async () => {
   const d2 = ok(await post('missions', { client: cl, dateMission: today, mode: 'forfait', prixForfait: 1000, statut: 'terminee', truck: t2 }, S), 201);
-  ok(await put(`missions/${dossier._id}`, { ...dossier, client: cl, truck: t1, statut: 'terminee', trajets: dossier.trajets.map((t) => ({ ...t, truck: t.truck?._id || t.truck, chauffeur: t.chauffeur?._id || t.chauffeur || null })) }, S));
+  ok(await put(`missions/${dossier._id}`, { ...dossier, client: cl, truck: t1, chauffeur: emp, statut: 'terminee', trajets: dossier.trajets.map((t) => ({ ...t, truck: t.truck?._id || t.truck, chauffeur: t.chauffeur?._id || t.chauffeur || null })) }, S));
   const f = ok(await post('factures/depuis-missions', { client: cl, missionIds: [dossier._id, d2._id], date: today }, S), 201);
   assert.equal(f.missions.length, 2);
   const hist = ok(await get('dossiers/historique'));

@@ -51,7 +51,7 @@ export async function documentAlerts(scope) {
 export function mountDocuments(r) {
   const canWrite = requireRole('saisie');
   mountCrud(r, {
-    path: '/documents-admin', Model: DocumentAdmin, body, sort: { dateExpiration: 1 }, filters: ['scope', 'employe', 'transporteur', 'type'], refFilters: ['employe', 'transporteur'],
+    path: '/documents-admin', Model: DocumentAdmin, body, read: ['saisie'], sort: { dateExpiration: 1 }, filters: ['scope', 'employe', 'transporteur', 'type'], refFilters: ['employe', 'transporteur'],
     populate: [{ path: 'employe', select: 'nom matricule' }, { path: 'transporteur', select: 'nom' }], search: ['numero', 'type', 'employe.nom', 'transporteur.nom', 'observation'],
     pre: async (b) => {
       if (b.scope !== 'chauffeur') b.employe = null;
@@ -60,7 +60,7 @@ export function mountDocuments(r) {
       if (b.transporteur && !(await Transporteur.exists({ _id: b.transporteur }))) throw httpError(404, 'Transporteur introuvable');
     },
     view: (d) => { const { fichier, ...rest } = d; return { ...rest, ...docStatut(d), typeLabel: typeLabel(d.scope, d.type), aFichier: !!fichier?.chemin, fichierNom: fichier?.nom || '' }; },
-    postFilter: (docs, q) => (q.statut === 'alerte' ? docs.filter((d) => ALERT_STATUSES.includes(docStatut(d).statut)) : docs),
+    postFilter: (docs, q) => (q.statut ? docs.filter((d) => (q.statut === 'alerte' ? ALERT_STATUSES.includes(docStatut(d).statut) : docStatut(d).statut === q.statut)) : docs),
     onDelete: (d) => removeStored(d.fichier),
     summary: (docs) => { const c = { expire: 0, j7: 0, j15: 0, j30: 0 }; for (const d of docs) { const s = docStatut(d).statut; if (c[s] !== undefined) c[s]++; } return { kpis: { total: docs.length, ...c } }; },
   });
@@ -71,7 +71,7 @@ export function mountDocuments(r) {
     await removeStored(d.fichier); d.fichier = f; await d.save();
     res.json({ ok: true, fichier: { nom: f.nom, taille: f.taille } });
   }));
-  r.get('/documents-admin/:id/fichier', wrap(async (req, res) => sendStored(res, (await load(req.params.id)).fichier)));
+  r.get('/documents-admin/:id/fichier', canWrite, wrap(async (req, res) => sendStored(res, (await load(req.params.id)).fichier)));
   r.delete('/documents-admin/:id/fichier', canWrite, wrap(async (req, res) => {
     const d = await load(req.params.id); await removeStored(d.fichier); d.fichier = { nom: '', mime: '', taille: 0, chemin: '' }; await d.save(); res.json({ ok: true });
   }));

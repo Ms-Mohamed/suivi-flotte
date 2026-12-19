@@ -5,7 +5,7 @@ import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, C
 import { api, download } from '../api.js';
 import { addMonths, currentMonth } from '../../../shared/calc.js';
 import { Kpi, Delta, Plate, Spinner, Empty, useToast } from '../components.jsx';
-import { dhs, n0, n2, monthLong, monthShort, compact, tone, fmtDateTime } from '../format.js';
+import { dhs, n0, n2, monthLong, monthShort, compact, tone, fmtDateTime, mny, CUR_LABEL, mny0 } from '../format.js';
 
 const GCOL = { variables: '#2f5bea', fixes: '#12a594', amortissements: '#f5a524' };
 const GLAB = { variables: 'Charges variables', fixes: 'Charges fixes', amortissements: 'Amortissements' };
@@ -67,13 +67,13 @@ export default function Rapport() {
                 <Kpi label="Produits (A)" value={dhs(t.A)}><Delta current={t.A} previous={pr.A} /></Kpi>
                 <Kpi label="Charges (B)" value={dhs(t.B)}><Delta current={t.B} previous={pr.B} invert /></Kpi>
                 <Kpi accent label="Résultat net" value={dhs(t.net)} tone={tone(t.net)}><Delta current={t.net} previous={pr.net} /><span>marge {n2(t.marge)} %</span></Kpi>
-                <Kpi label="Coût au km" value={t.km ? `${n2(t.coutKm)} DHS` : '—'}><span>{n0(t.km)} km · {n2(t.resultatKm)} DHS/km net</span></Kpi>
+                <Kpi label="Coût au km" value={t.km ? `${mny(t.coutKm)} ${CUR_LABEL}` : '—'}><span>{n0(t.km)} km · {mny(t.resultatKm)} {CUR_LABEL}/km net</span></Kpi>
               </section>
 
               {(d.enPerte.length > 0 || d.fichesManquantes.total > 0 || d.parametres.moisEnModeOperations > 0 || d.to >= currentMonth()) && (
                 <div className="alerts">
                   {d.to >= currentMonth() && <div className="alert warn"><Info size={18} /><div><strong>Le dernier mois est en cours.</strong> Ses charges fixes sont comptées pour le mois entier alors que les recettes et dépenses des voyages ne sont pas toutes saisies : son résultat est provisoire.</div></div>}
-                  {d.enPerte.length > 0 && <div className="alert bad"><AlertTriangle size={18} /><div><strong>{d.enPerte.length} camion{d.enPerte.length > 1 ? 's' : ''} en perte sur la période :</strong> {d.enPerte.map((c, i) => <span key={c._id}>{i ? ', ' : ''}<Link to={`/camion/${c._id}`}>{c.immatriculation}</Link> ({n0(c.net)} DHS)</span>)}.</div></div>}
+                  {d.enPerte.length > 0 && <div className="alert bad"><AlertTriangle size={18} /><div><strong>{d.enPerte.length} camion{d.enPerte.length > 1 ? 's' : ''} en perte sur la période :</strong> {d.enPerte.map((c, i) => <span key={c._id}>{i ? ', ' : ''}<Link to={`/camion/${c._id}`}>{c.immatriculation}</Link> ({mny0(c.net)} {CUR_LABEL})</span>)}.</div></div>}
                   {d.fichesManquantes.total > 0 && <div className="alert warn"><AlertTriangle size={18} /><div><strong>{d.fichesManquantes.total} fiche{d.fichesManquantes.total > 1 ? 's' : ''} mensuelle{d.fichesManquantes.total > 1 ? 's' : ''} non saisie{d.fichesManquantes.total > 1 ? 's' : ''}</strong> (ex. {d.fichesManquantes.exemples.slice(0, 4).map((x) => `${x.truck} ${monthShort(x.month)}`).join(', ')}{d.fichesManquantes.total > 4 ? '…' : ''}) : les charges fixes de ces mois ne sont pas comptées, le résultat est donc surévalué.</div></div>}
                   {d.parametres.moisEnModeOperations > 0 && <div className="alert info"><Info size={18} /><div>{d.parametres.moisEnModeOperations} mois de la période sont en <strong>mode opérations</strong> (depuis {d.parametres.dateBascule}) : recettes et charges variables viennent des opérations datées.</div></div>}
                 </div>
@@ -105,17 +105,17 @@ export default function Rapport() {
                       <tr key={c.truck._id} className="click" onClick={() => nav(`/camion/${c.truck._id}`)}>
                         <td className="muted">{i + 1}</td>
                         <td><Plate>{c.truck.immatriculation}</Plate>{!c.truck.actif && <span className="pill warn" style={{ marginLeft: 6 }}>archivé</span>}</td>
-                        <td className="r">{n0(c.A)}</td><td className="r">{n0(c.B)}</td>
-                        <td className={`r ${tone(c.net)}`}><b>{n0(c.net)}</b></td>
+                        <td className="r">{mny0(c.A)}</td><td className="r">{mny0(c.B)}</td>
+                        <td className={`r ${tone(c.net)}`}><b>{mny0(c.net)}</b></td>
                         <td><div className="bar-cell" style={{ minWidth: 90 }}>{c.mois > 0 && <i className={c.net < 0 ? 'n' : ''} style={{ width: `${Math.max(3, (Math.abs(c.net) / maxAbs) * 80)}px` }} />}</div></td>
                         <td className={`r ${tone(c.marge)}`}>{c.A ? `${n2(c.marge)} %` : '—'}</td>
-                        <td className="r">{n0(c.km)}</td><td className="r">{c.km ? n2(c.coutKm) : '—'}</td>
+                        <td className="r">{n0(c.km)}</td><td className="r">{c.km ? mny(c.coutKm) : '—'}</td>
                         <td className="r">{c.mois ? `${c.moisPerte} / ${c.mois}` : '—'}</td>
                         <td className="r">{c.saisis} / {c.attendus}</td>
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot><tr><td /><td>FLOTTE</td><td className="r">{n0(t.A)}</td><td className="r">{n0(t.B)}</td><td className={`r ${tone(t.net)}`}>{n0(t.net)}</td><td /><td className="r">{t.A ? `${n2(t.marge)} %` : '—'}</td><td className="r">{n0(t.km)}</td><td className="r">{t.km ? n2(t.coutKm) : '—'}</td><td /><td /></tr></tfoot>
+                  <tfoot><tr><td /><td>FLOTTE</td><td className="r">{mny0(t.A)}</td><td className="r">{mny0(t.B)}</td><td className={`r ${tone(t.net)}`}>{mny0(t.net)}</td><td /><td className="r">{t.A ? `${n2(t.marge)} %` : '—'}</td><td className="r">{n0(t.km)}</td><td className="r">{t.km ? mny(t.coutKm) : '—'}</td><td /><td /></tr></tfoot>
                 </table>
               </section>
 
@@ -127,13 +127,13 @@ export default function Rapport() {
                     <ul className="legend-list">{grp.map(([k, v]) => <li key={k}><i style={{ background: GCOL[k] }} />{GLAB[k]}<b>{n0((v / t.B) * 100)} %</b><span className="muted">{dhs(v)}</span></li>)}</ul>
                   </div>
                   <table className="tbl" style={{ marginTop: 10 }}><tbody>
-                    {d.charges.slice(0, 8).map((x) => <tr key={x.code}><td><i className="dot" style={{ background: GCOL[x.groupe] }} /> {x.label}</td><td className="r">{n0(x.montant)}</td><td className="r muted">{n0((x.montant / t.B) * 100)} %</td></tr>)}
+                    {d.charges.slice(0, 8).map((x) => <tr key={x.code}><td><i className="dot" style={{ background: GCOL[x.groupe] }} /> {x.label}</td><td className="r">{mny0(x.montant)}</td><td className="r muted">{n0((x.montant / t.B) * 100)} %</td></tr>)}
                   </tbody></table>
                 </section>
                 <section className="card">
                   <div className="card-head"><h3>D’où vient le chiffre d’affaires</h3><span className="muted small">{dhs(t.A)}</span></div>
                   <table className="tbl"><tbody>
-                    {d.produits.map((x) => <tr key={x.code}><td>{x.label}</td><td className="r">{n0(x.montant)}</td><td className="r muted">{t.A ? n0((x.montant / t.A) * 100) : 0} %</td></tr>)}
+                    {d.produits.map((x) => <tr key={x.code}><td>{x.label}</td><td className="r">{mny0(x.montant)}</td><td className="r muted">{t.A ? n0((x.montant / t.A) * 100) : 0} %</td></tr>)}
                   </tbody></table>
                   <div className="ops-sum" style={{ marginTop: 14, marginBottom: 0 }}>
                     <div><span className="muted">Résultat brut</span><b className={tone(t.brut)}>{dhs(t.brut)}</b></div>
@@ -147,7 +147,7 @@ export default function Rapport() {
                   <div className="card-head"><h3><ClipboardList size={18} />Opérations et trajets</h3><span className="muted small">{n0(d.operations.lignes)} lignes · {n0(d.operations.km)} km · recettes {dhs(d.operations.produits)} · dépenses {dhs(d.operations.charges)}</span></div>
                   {d.operations.nbTrajets === 0 ? <p className="muted">Aucun trajet nommé : renseignez le champ « Voyage / trajet » pour comparer les trajets entre eux.</p> : (
                     <table className="tbl"><thead><tr><th>Trajet</th><th className="r">Lignes</th><th className="r">Recettes</th><th className="r">Dépenses</th><th className="r">Solde</th><th className="r">Km</th></tr></thead>
-                      <tbody>{d.operations.meilleursTrajets.map((x) => <tr key={x.voyage}><td>{x.voyage}</td><td className="r">{x.lignes}</td><td className="r">{n0(x.produits)}</td><td className="r">{n0(x.charges)}</td><td className={`r ${tone(x.net)}`}><b>{n0(x.net)}</b></td><td className="r">{n0(x.km)}</td></tr>)}</tbody></table>
+                      <tbody>{d.operations.meilleursTrajets.map((x) => <tr key={x.voyage}><td>{x.voyage}</td><td className="r">{x.lignes}</td><td className="r">{mny0(x.produits)}</td><td className="r">{mny0(x.charges)}</td><td className={`r ${tone(x.net)}`}><b>{mny0(x.net)}</b></td><td className="r">{n0(x.km)}</td></tr>)}</tbody></table>
                   )}
                 </section>
               )}

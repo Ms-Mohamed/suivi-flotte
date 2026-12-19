@@ -9,6 +9,7 @@ import { wrap, httpError, plain } from './util.js';
 import { Depense, Mission, Bulletin } from './models.js';
 import { looseKey, as24PlateKey, pdfRows, parseAs24, nievesColumns, parseNieves } from './fuelFormats.js';
 import { rawUpload } from './files.js';
+import { createAchatForImport } from './links.js';
 import { CODE_PEAGE, costCategory, dayRange, refreshLinkedCosts, planDossierLinks, linkOpsToDossiers } from './dossiers.js';
 
 /** Catégories de coûts camion de la feuille Excel → compte du plan comptable. */
@@ -158,6 +159,10 @@ const opFromRow = (x, fournisseur, par) => ({
   historique: [{ at: new Date(), par, action: 'import' }],
 });
 
+// Une seule validation d'import à la fois : sans cela, deux clics (ou deux utilisateurs) sur le même fichier enregistreraient chaque ligne deux fois.
+let commitQueue = Promise.resolve();
+const exclusive = (fn) => { const run = commitQueue.then(fn); commitQueue = run.catch(() => {}); return run; };
+
 export function mountCouts(r) {
   r.get('/couts/camions', wrap(async (req, res) => {
     const { from, to, months } = monthRange(req.query);
@@ -190,7 +195,7 @@ export function mountCouts(r) {
   }));
 
   const canImport = requireRole('saisie');
-  const fuelImport = (commit) => wrap(async (req, res) => {
+  const fuelImport = (commit) => { const work = async (req, res) => {
     const demande = String(req.query.fournisseur || 'auto');
     if (demande !== 'auto' && !FOURNISSEURS[demande]) throw httpError(400, 'Fournisseur inconnu (Nieves, Shell ou AS24)');
     const base = req.query.base === 'ttc' ? 'ttc' : 'ht';
@@ -199,7 +204,7 @@ export function mountCouts(r) {
     const { rows, fournisseur, controle, taux } = await parseFuelInvoice(req.body, filename, demande, base);
     const valid = rows.filter((x) => x.ok);
     const kpis = { lignes: rows.length, valides: valid.length, erreurs: rows.length - valid.length, montant: r2(valid.reduce((s, x) => s + x.montant, 0)) };
-    const inconnus = [...new Set(rows.filter((x) => !x.truck).map((x) => x.immatriculation || '?'))];
+    const inconnus = [...new Map(rows.filter((x) => !x.truck).map((x) => [as24PlateKey(x.immatriculation), x.immatriculation || '?'])).values()];   // une plaque écrite de plusieurs façons n'est listée qu'une fois
     if (!commit) {
       const plan = await planDossierLinks(valid);
       valid.forEach((x, i) => { x.dossier = plan[i].mission?.ref || ''; x.dossierEtat = plan[i].etat; x.dossierRefs = plan[i].refs; });
@@ -207,7 +212,14 @@ export function mountCouts(r) {
     if (!commit) return res.json({ rows, kpis, fournisseur, fournisseurNom: FOURNISSEURS[fournisseur], controle, taux, inconnus });
     const par = req.user.nom || req.user.email;
     const fresh = valid.filter((x) => !x.fusion);
-    const created = fresh.length ? await Operation.insertMany(fresh.map((x) => opFromRow(x, fournisseur, par))) : [];
+    let created = []; let achat = null;
+    try {
+      created = fresh.length ? await Operation.insertMany(fresh.map((x) => opFromRow(x, fournisseur, par))) : [];
+      achat = await createAchatForImport(created, { fournisseurNom: FOURNISSEURS[fournisseur], filename });
+    } catch (e) {   // pas de transaction (MongoDB seul) : on retire les lignes déjà écrites pour qu'un nouvel essai reparte de zéro
+      if (created.length) await Operation.deleteMany({ _id: { $in: created.map((o) => o._id) } });
+      throw e;
+    }
     const dossiers = await linkOpsToDossiers(created, par);
     for (const x of valid.filter((v) => v.fusion)) {
       const o = opFromRow(x, fournisseur, par);
@@ -215,8 +227,8 @@ export function mountCouts(r) {
         $push: { historique: { at: new Date(), par, action: 'import', details: `Montant de la facture ${o.meta.station}` } } });
       await refreshLinkedCosts(x.fusion);
     }
-    res.json({ crees: fresh.length, completes: valid.length - fresh.length, ignores: rows.length - valid.length, kpis, fournisseur, inconnus, dossiers });
-  });
+    res.json({ crees: fresh.length, completes: valid.length - fresh.length, ignores: rows.length - valid.length, kpis, fournisseur, inconnus, dossiers, achat });
+  }; return wrap((req, res) => (commit ? exclusive(() => work(req, res)) : work(req, res))); };
   r.post('/import-carburant/apercu', canImport, rawUpload, fuelImport(false));
   r.post('/import-carburant/valider', canImport, rawUpload, fuelImport(true));
 }

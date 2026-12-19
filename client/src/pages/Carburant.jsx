@@ -4,7 +4,7 @@ import { Plus, Pencil, Trash2, Fuel, Save, History, HandCoins, Undo2 } from 'luc
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
 import { Kpi, Modal, NumInput, Plate, Empty, Spinner, useToast } from '../components.jsx';
-import { dhs, n0, n2, fmtDateTime } from '../format.js';
+import { dhs, n0, n2, fmtDateTime, mny, CUR_LABEL, mny0 } from '../format.js';
 import { todayStr } from './OperationForm.jsx';
 import { RefSelect, REFS } from '../crud.jsx';
 
@@ -14,7 +14,7 @@ const STATUT = {
   normal: ['pos', 'Normal'], surconsommation: ['neg', 'Surconsommation'], suspect: ['warn', 'Suspect'], incomplet: ['info', 'Non évalué'], sans_reference: ['info', 'Sans référence'],
 };
 export const StatutPill = ({ s, raison }) => <span className={`pill ${STATUT[s]?.[0] || 'info'}`} title={raison || ''}>{STATUT[s]?.[1] || s}</span>;
-const warnToast = (toast, list = []) => list.forEach((w) => toast(`Attention : « ${w.compte} » a déjà ${n2(w.montantFiche)} DHS dans la fiche de ${w.month}. Le plein s’y ajoute : vérifiez qu’il n’y a pas de double comptage.`, 'err'));
+const warnToast = (toast, list = []) => list.forEach((w) => toast(`Attention : « ${w.compte} » a déjà ${mny(w.montantFiche)} ${CUR_LABEL} dans la fiche de ${w.month}. Le plein s’y ajoute : vérifiez qu’il n’y a pas de double comptage.`, 'err'));
 
 function PleinForm({ trucks, edit, onClose, onSaved }) {
   const toast = useToast();
@@ -75,7 +75,7 @@ function PleinForm({ trucks, edit, onClose, onSaved }) {
           <div className="alert warn"><Fuel size={18} /><div>{f.kmCompteur <= last.kmCompteur ? `Ce kilométrage (${n0(f.kmCompteur)} km) n’est pas supérieur au dernier relevé (${n0(last.kmCompteur)} km) : le plein ne pourra pas être analysé.` : `Écart de ${n0(f.kmCompteur - last.kmCompteur)} km depuis le dernier relevé : vérifiez le compteur (faute de frappe ?).`}</div></div>
         )}
         {consoPrev !== null && (
-          <div className={`alert ${theo && consoPrev > theo * 1.1 ? 'warn' : 'info'}`}><Fuel size={18} /><div>Consommation estimée depuis le plein précédent : <b>{n2(consoPrev)} L/100 km</b>{theo ? ` (référence du camion : ${n2(theo)})` : ' — renseignez la consommation théorique du camion pour la comparer.'}</div></div>
+          <div className={`alert ${theo && consoPrev > theo * 1.1 ? 'warn' : 'info'}`}><Fuel size={18} /><div>Consommation estimée depuis le plein précédent : <b>{n2(consoPrev)} L/100 km</b>{theo ? ` (référence du camion : ${mny(theo)})` : ' — renseignez la consommation théorique du camion pour la comparer.'}</div></div>
         )}
         <div className="form-grid">
           <label className="field"><span>Chauffeur</span><input value={f.chauffeur} maxLength={80} onChange={(e) => set('chauffeur', e.target.value)} /></label>
@@ -91,7 +91,7 @@ function PleinForm({ trucks, edit, onClose, onSaved }) {
           <div className="op-hist"><b><History size={15} /> Historique</b>
             {hist.map((h, i) => (
               <div key={i}><span>{fmtDateTime(h.at)} · {h.par}</span><em>{{ creation: 'Création', modification: 'Modification', suppression: 'Suppression', restauration: 'Restauration' }[h.action] || h.action}</em>
-                {h.action === 'modification' && h.avant && <small className="muted"> avant : {h.avant.date} · {h.avant.meta?.litres} L · {h.avant.meta?.kmCompteur} km · {n2(h.avant.montant)} DHS</small>}</div>
+                {h.action === 'modification' && h.avant && <small className="muted"> avant : {h.avant.date} · {h.avant.meta?.litres} L · {h.avant.meta?.kmCompteur} km · {mny(h.avant.montant)} {CUR_LABEL}</small>}</div>
             ))}
           </div>
         )}
@@ -114,7 +114,7 @@ function TransfertModal({ o, onClose, onSaved }) {
   return (
     <Modal title="Transférer à la paie du chauffeur" onClose={onClose}>
       <form className="form" onSubmit={submit}>
-        <p className="muted" style={{ margin: 0 }}>Plein du {fmtDay(o.date)} — {o.truck.immatriculation} — {n2(o.litres)} L{o.surplusDh ? ` · surcoût estimé ${n2(o.surplusDh)} DHS` : ''}</p>
+        <p className="muted" style={{ margin: 0 }}>Plein du {fmtDay(o.date)} — {o.truck.immatriculation} — {n2(o.litres)} L{o.surplusDh ? ` · surcoût estimé ${mny(o.surplusDh)} ${CUR_LABEL}` : ''}</p>
         <div className="form-grid">
           <label className="field span2"><span>Chauffeur (employé)</span><RefSelect url={REFS.employes.url} label={REFS.employes.label} value={f.employe} onChange={(v) => setF({ ...f, employe: v })} /></label>
           <label className="field"><span>Type</span><select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}><option value="retenue">Retenue (surconsommation)</option><option value="prime">Prime (économie de carburant)</option></select></label>
@@ -156,7 +156,7 @@ export default function Carburant() {
     try { await api(`/carburant/${o.id}/transfert`, { method: 'DELETE' }); toast('Transfert retiré'); load(); } catch (e) { toast(e.message, 'err'); }
   };
   const del = async (o) => {
-    if (!window.confirm(`Supprimer ce plein (${n2(o.litres)} L, ${n2(o.montant)} DHS) ? Il reste récupérable depuis le journal des opérations.`)) return;
+    if (!window.confirm(`Supprimer ce plein (${n2(o.litres)} L, ${mny(o.montant)} ${CUR_LABEL}) ? Il reste récupérable depuis le journal des opérations.`)) return;
     try { await api(`/operations/${o.id}`, { method: 'DELETE' }); toast('Plein supprimé'); load(); } catch (e) { toast(e.message, 'err'); }
   };
   const k = d?.kpis;
@@ -204,9 +204,9 @@ export default function Carburant() {
               <div className="table-wrap"><table className="tbl">
                 <thead><tr><th>Camion</th><th className="r">Pleins</th><th className="r">Litres</th><th className="r">Coût</th><th className="r">Km analysés</th><th className="r">L/100 réel</th><th className="r">L/100 théorique</th><th className="r">Surcoût estimé</th></tr></thead>
                 <tbody>{d.parCamion.map((c) => (
-                  <tr key={c.truck._id}><td><Link to={`/camion/${c.truck._id}`}><Plate>{c.truck.immatriculation}</Plate></Link></td><td className="r">{c.nb}</td><td className="r">{n0(c.litres)}</td><td className="r">{n0(c.cout)}</td>
+                  <tr key={c.truck._id}><td><Link to={`/camion/${c.truck._id}`}><Plate>{c.truck.immatriculation}</Plate></Link></td><td className="r">{c.nb}</td><td className="r">{n0(c.litres)}</td><td className="r">{mny0(c.cout)}</td>
                     <td className="r">{c.km ? n0(c.km) : '—'}</td><td className={`r ${c.conso && c.theorique && c.conso > c.theorique * (1 + d.seuil / 100) ? 'neg' : ''}`}>{c.conso ? n2(c.conso) : '—'}</td>
-                    <td className="r">{c.theorique ? n2(c.theorique) : <span className="muted">non renseignée</span>}</td><td className={`r ${c.surplusDh ? 'neg' : ''}`}>{c.surplusDh ? n0(c.surplusDh) : '—'}</td></tr>))}</tbody>
+                    <td className="r">{c.theorique ? mny(c.theorique) : <span className="muted">non renseignée</span>}</td><td className={`r ${c.surplusDh ? 'neg' : ''}`}>{c.surplusDh ? mny0(c.surplusDh) : '—'}</td></tr>))}</tbody>
               </table></div>
             </section>
           )}
@@ -224,9 +224,9 @@ export default function Carburant() {
                   <tr key={o.id}>
                     <td>{fmtDay(o.date)}</td><td><Link to={`/camion/${o.truck._id}`}><Plate>{o.truck.immatriculation || '—'}</Plate></Link></td><td className="wrap">{o.chauffeur || <span className="muted">—</span>}{o.bon && <><br /><small className="muted">{o.bon}</small></>}</td><td className="r">{n0(o.kmCompteur)}</td><td className="r">{o.distance ? n0(o.distance) : '—'}</td><td className="r">{n2(o.litres)}</td>
                     <td className={`r ${o.statutConso === 'surconsommation' ? 'neg' : ''}`}>{o.conso !== null ? n2(o.conso) : '—'}</td>
-                    {tab === 'surconso' ? <><td className="r">{o.ecart !== null ? `${o.ecart > 0 ? '+' : ''}${n2(o.ecart)}` : '—'}</td><td className="r neg">{o.surplusDh ? n0(o.surplusDh) : '—'}</td></>
-                      : <><td className="r">{n2(o.prixLitre)}</td><td className="r">{n2(o.montant)}</td><td>{o.source === 'interne' ? 'Cuve interne' : o.station || 'Station externe'}</td></>}
-                    <td><StatutPill s={o.statutConso} raison={o.raison} />{o.transfert && <small className="muted" style={{ display: 'block' }}>{o.transfert.type === 'retenue' ? 'Retenue' : 'Prime'} {n2(o.transfert.montant)} → {o.transfert.employe}</small>}</td>
+                    {tab === 'surconso' ? <><td className="r">{o.ecart !== null ? `${o.ecart > 0 ? '+' : ''}${n2(o.ecart)}` : '—'}</td><td className="r neg">{o.surplusDh ? mny0(o.surplusDh) : '—'}</td></>
+                      : <><td className="r">{mny(o.prixLitre)}</td><td className="r">{mny(o.montant)}</td><td>{o.source === 'interne' ? 'Cuve interne' : o.station || 'Station externe'}</td></>}
+                    <td><StatutPill s={o.statutConso} raison={o.raison} />{o.transfert && <small className="muted" style={{ display: 'block' }}>{o.transfert.type === 'retenue' ? 'Retenue' : 'Prime'} {mny(o.transfert.montant)} → {o.transfert.employe}</small>}</td>
                     {canEdit && <td><div className="act">
                       {user.role === 'admin' && (o.transfert ? <button className="icon-btn" title="Retirer le transfert à la paie" aria-label="Retirer le transfert" onClick={() => retirerTransfert(o)}><Undo2 size={16} /></button> : (o.statutConso === 'surconsommation' || tab === 'surconso' || o.statutConso === 'normal') && <button className="icon-btn" title="Retenue / prime sur la paie du chauffeur" aria-label="Retenue ou prime chauffeur" onClick={() => setTr(o)}><HandCoins size={16} /></button>)}
                       <button className="icon-btn" title="Modifier / historique" aria-label="Modifier" onClick={() => setForm({ edit: o })}><Pencil size={16} /></button>

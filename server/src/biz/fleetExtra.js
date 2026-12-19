@@ -10,6 +10,7 @@ import { wrap, plain, who, httpError, isId, today, zDate, zDateOpt, zId, zIdOpt,
 import { DocumentVehicule, Mission, Location, Panne, Piece, MouvementPiece, Client, Employe, PrimeRetenue, Bulletin, nextNumber } from './models.js';
 import { validDate, addDays } from '../ops.js';
 import { putFile, getFile, delFile, uploadDir } from './fileStore.js';
+import { storeUpload } from './files.js';
 
 export const DOC_TYPES = { carte_grise: 'Carte grise', assurance: 'Assurance', vignette: 'Vignette', visite_technique: 'Visite technique', carte_autorisation: "Carte d'autorisation", permis: 'Permis / agrément', autre: 'Autre' };
 export { uploadDir };
@@ -53,17 +54,11 @@ export function mountFleetExtra(r) {
   r.post('/documents-vehicules/:id/fichier', canWrite, raw, wrap(async (req, res) => {
     if (!isId(req.params.id)) throw httpError(400, 'Identifiant invalide');
     const d = await DocumentVehicule.findById(req.params.id); if (!d) throw httpError(404, 'Document introuvable');
-    if (!Buffer.isBuffer(req.body) || !req.body.length) throw httpError(400, 'Fichier vide');
-    const nom = decodeURIComponent(String(req.headers['x-filename'] || 'document')).replace(/[^\w.\- ]+/g, '_').slice(-80);
-    const ext = (nom.split('.').pop() || '').toLowerCase();
-    if (!EXT_MIME[ext]) throw httpError(400, 'Format non accepté (PDF, JPG, PNG ou WEBP)');
-    const head = req.body.subarray(0, 4).toString('latin1');
-    const ok = (ext === 'pdf' && head.startsWith('%PDF')) || (['jpg', 'jpeg'].includes(ext) && req.body[0] === 0xff && req.body[1] === 0xd8) || (ext === 'png' && head.startsWith('\x89PNG')) || (ext === 'webp' && head === 'RIFF');
-    if (!ok) throw httpError(400, 'Le contenu du fichier ne correspond pas à son format');
+    // Contrôles partagés (nom décodé sans planter, extension = contenu réel) ; l'ancien fichier n'est supprimé qu'une fois le nouveau enregistré.
+    const fichier = await storeUpload(req, String(d._id));
     await rmFile(d);
-    const chemin = `${d._id}-${Date.now()}.${ext}`; await putFile(chemin, req.body);
-    d.fichier = { nom, mime: EXT_MIME[ext], taille: req.body.length, chemin }; await d.save();
-    res.json({ ok: true, fichier: { nom, taille: req.body.length } });
+    d.fichier = fichier; await d.save();
+    res.json({ ok: true, fichier: { nom: fichier.nom, taille: fichier.taille } });
   }));
   r.get('/documents-vehicules/:id/fichier', wrap(async (req, res) => {
     if (!isId(req.params.id)) throw httpError(400, 'Identifiant invalide');

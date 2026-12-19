@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, createContext, useContext, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, X, CheckCircle2, AlertCircle, TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { addMonths, currentMonth } from '../../shared/calc.js';
-import { monthLong, parseNum, n0, DEC } from './format.js';
+import { monthLong, parseNum, n0, mny0, DEC } from './format.js';
 
 /* ---------- Toasts ---------- */
 const ToastCtx = createContext(() => {});
@@ -110,4 +110,4 @@ export const Empty = ({ icon: Icon, title, children }) => (
   <div className="empty">{Icon && <Icon size={34} />}<h3>{title}</h3><p>{children}</p></div>
 );
 export const Spinner = () => <div className="spinner" role="status" aria-label="Chargement" />;
-export const moneyShort = (v) => n0(v);
+export const moneyShort = (v) => mny0(v);

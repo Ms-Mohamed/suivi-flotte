@@ -10,7 +10,7 @@ const ENT_LABELS = [['adresse', 'Adresse'], ['ville', 'Ville'], ['telephone', 'T
 
 export default function Settings() {
   const { settings, setSettings, user } = useApp();
-  const [f, setF] = useState({ societe: settings.societe, tauxIS: settings.tauxIS, cotisationMinimale: settings.cotisationMinimale, cotisationMinimaleActive: settings.cotisationMinimaleActive, dateBascule: settings.dateBascule || '', seuilSurconso: settings.seuilSurconso ?? 10, entreprise: { ...ENT, ...(settings.entreprise || {}) } });
+  const [f, setF] = useState({ societe: settings.societe, tauxIS: settings.tauxIS, cotisationMinimale: settings.cotisationMinimale, cotisationMinimaleActive: settings.cotisationMinimaleActive, dateBascule: settings.dateBascule || '', seuilSurconso: settings.seuilSurconso ?? 10, tauxEurMad: settings.tauxEurMad ?? 10.8, entreprise: { ...ENT, ...(settings.entreprise || {}) } });
   const [pw, setPw] = useState({ actuel: '', nouveau: '' });
   const toast = useToast();
   const save = async (e) => { e.preventDefault(); try { setSettings(await api('/settings', { method: 'PUT', body: f })); toast('Paramètres enregistrés — tous les résultats sont recalculés'); } catch (x) { toast(x.message, 'err'); } };
@@ -25,6 +25,8 @@ export default function Settings() {
           <label className="field"><span>Taux d’impôt sur les sociétés (IS)</span><NumInput value={f.tauxIS} onChange={(v) => setF({ ...f, tauxIS: Math.min(100, v) })} suffix="%" /></label>
           <label className="field"><span>Cotisation minimale (sur les produits)</span><NumInput value={f.cotisationMinimale} onChange={(v) => setF({ ...f, cotisationMinimale: Math.min(100, v) })} suffix="%" /></label>
         </div>
+        <label className="field"><span>Taux de change : 1 EUR = … MAD (bouton MAD / EUR)</span><NumInput value={f.tauxEurMad} onChange={(v) => setF({ ...f, tauxEurMad: v })} suffix="MAD" aria-label="Taux de change EUR en MAD" /></label>
+        <p className="muted small">Sert uniquement à l’affichage : le bouton MAD / EUR du menu convertit les montants affichés avec ce taux. Les montants enregistrés, les saisies et les documents imprimés restent en MAD. Mettez ce taux à jour vous-même.</p>
         <label className="check"><input type="checkbox" checked={f.cotisationMinimaleActive} onChange={(e) => setF({ ...f, cotisationMinimaleActive: e.target.checked })} />Appliquer la cotisation minimale comme plancher d’impôt</label>
         <p className="muted small">Estimation de l’impôt T = max (IS × résultat brut positif ; cotisation minimale × produits). Vous pouvez aussi saisir T à la main sur chaque situation mensuelle. Faites valider ces taux par votre comptable.</p>
         <div className="modal-foot"><button className="btn primary"><Save size={17} />Enregistrer</button></div>

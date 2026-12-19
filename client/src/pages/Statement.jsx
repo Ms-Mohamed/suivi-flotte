@@ -6,7 +6,7 @@ import { api, download } from '../api.js';
 import { PLAN, calcEntry, CODE_VENTES, CODE_GAZOLE, CODES_ANNUELS, OPS_CODES, MONTH_RE, currentMonth } from '../../../shared/calc.js';
 import { useApp } from '../App.jsx';
 import { MonthPicker, NumInput, Segmented, Plate, Spinner, useToast } from '../components.jsx';
-import { dhs, n0, n2, monthLong, tone } from '../format.js';
+import { dhs, n0, n2, monthLong, tone, mny, CUR_LABEL, mny0 } from '../format.js';
 import { LOCALE } from '../i18n/lang.js';
 import OperationForm, { todayStr } from './OperationForm.jsx';
 
@@ -132,14 +132,14 @@ export default function Statement() {
 
           <section className="card">
             <div className="card-head"><h3>A. Produits Mensuels <small>(Chiffre d’Affaires)</small></h3><b className="sectotal">{dhs(c.A, 2)}</b></div>
-            <AccountHead cols={['N° Compte', 'Postes de Produits · Mode de Calcul Mensuel', 'Saisie', 'Montant (DHS)']} />
+            <AccountHead cols={['N° Compte', 'Postes de Produits · Mode de Calcul Mensuel', 'Saisie', `Montant (${CUR_LABEL})`]} />
             {PLAN.produits.map((a) => <AccountRow key={a.code} acc={a} entry={entry} calc={c} api={{ setAmount, setAnnuel, setMode }} />)}
             <TotalRow label="TOTAL A" desc={PLAN.totaux.A} value={c.A} />
           </section>
 
           <section className="card">
             <div className="card-head"><h3>B. Charges Mensuelles</h3><b className="sectotal">{dhs(c.B, 2)}</b></div>
-            <AccountHead cols={['N° Compte', 'Postes de Charges · Nature / Fréquence', 'Saisie', 'Montant (DHS)']} />
+            <AccountHead cols={['N° Compte', 'Postes de Charges · Nature / Fréquence', 'Saisie', `Montant (${CUR_LABEL})`]} />
             {PLAN.charges.map((g) => (
               <div key={g.key} className="group">
                 <div className="group-head"><i style={{ background: GCOL[g.key] }} /><strong>{g.titre}</strong><span>{g.note}</span><b>{dhs(c.sousTotaux[g.key], 2)}</b></div>
@@ -185,7 +185,7 @@ export default function Statement() {
               <div style={{ width: `${c.A + c.B ? (c.A / (c.A + c.B)) * 100 : 50}%` }} className="a" />
               <div style={{ width: `${c.A + c.B ? (c.B / (c.A + c.B)) * 100 : 50}%` }} className="b" />
             </div>
-            <div className="split-legend"><span><i className="a" />Produits {n0(c.A)}</span><span><i className="b" />Charges {n0(c.B)}</span></div>
+            <div className="split-legend"><span><i className="a" />Produits {mny0(c.A)}</span><span><i className="b" />Charges {mny0(c.B)}</span></div>
             {c.B > 0 && (
               <div className="mini-donut">
                 <ResponsiveContainer width={110} height={110}><PieChart><Pie isAnimationActive={false} data={PLAN.charges.map((g) => ({ k: g.key, v: c.sousTotaux[g.key] }))} dataKey="v" innerRadius={34} outerRadius={50} paddingAngle={2} stroke="none">{PLAN.charges.map((g) => <Cell key={g.key} fill={GCOL[g.key]} />)}</Pie></PieChart></ResponsiveContainer>
@@ -195,8 +195,8 @@ export default function Statement() {
             <dl className="metrics">
               <div><dt>Résultat brut</dt><dd className={tone(c.brut)}>{dhs(c.brut)}</dd></div>
               <div><dt>Impôt estimé</dt><dd>{dhs(c.impot)}</dd></div>
-              <div><dt>Coût / km</dt><dd>{c.km ? `${n2(c.coutKm)} DHS` : '—'}</dd></div>
-              <div><dt>Résultat / km</dt><dd className={tone(c.margeKm)}>{c.km ? `${n2(c.margeKm)} DHS` : '—'}</dd></div>
+              <div><dt>Coût / km</dt><dd>{c.km ? `${mny(c.coutKm)} ${CUR_LABEL}` : '—'}</dd></div>
+              <div><dt>Résultat / km</dt><dd className={tone(c.margeKm)}>{c.km ? `${mny(c.margeKm)} ${CUR_LABEL}` : '—'}</dd></div>
               <div><dt>Consommation</dt><dd>{c.km && entry.litres ? `${n2(c.conso)} L/100 km` : '—'}</dd></div>
             </dl>
           </div>
@@ -235,21 +235,21 @@ function AccountRow({ acc, entry, calc, api: a }) {
     const m = modes[code] === 'factures' ? 'factures' : 'calcul';
     ctl = (<>
       <Segmented label="Mode ventes" value={m} onChange={(v) => a.setMode(code, v)} options={[{ value: 'calcul', label: 'Km × tarif' }, { value: 'factures', label: 'Total factures' }]} />
-      {m === 'calcul' ? <><NumInput readOnly value={base} suffix="DHS" aria-label={acc.label} /><small className="hint">{n0(entry.km)} km × {n2(entry.tarifKm)} DHS</small></>
+      {m === 'calcul' ? <><NumInput readOnly value={base} suffix="DHS" aria-label={acc.label} /><small className="hint">{n0(entry.km)} km × {mny(entry.tarifKm)} {CUR_LABEL}</small></>
         : <NumInput value={entry.amounts[code] || 0} onChange={(v) => a.setAmount(code, v)} suffix="DHS" aria-label={acc.label} />}
     </>);
   } else if (code === CODE_GAZOLE) {
     const m = modes[code] === 'montant' ? 'montant' : 'calcul';
     ctl = (<>
       <Segmented label="Mode gazole" value={m} onChange={(v) => a.setMode(code, v)} options={[{ value: 'calcul', label: 'Litres × prix' }, { value: 'montant', label: 'Montant' }]} />
-      {m === 'calcul' ? <><NumInput readOnly value={base} suffix="DHS" aria-label={acc.label} /><small className="hint">{n0(entry.litres)} L × {n2(entry.prixLitre)} DHS</small></>
+      {m === 'calcul' ? <><NumInput readOnly value={base} suffix="DHS" aria-label={acc.label} /><small className="hint">{n0(entry.litres)} L × {mny(entry.prixLitre)} {CUR_LABEL}</small></>
         : <NumInput value={entry.amounts[code] || 0} onChange={(v) => a.setAmount(code, v)} suffix="DHS" aria-label={acc.label} />}
     </>);
   } else if (CODES_ANNUELS.includes(code)) {
     const m = modes[code] === 'mensuel' ? 'mensuel' : 'annuel';
     ctl = (<>
       <Segmented label="Mode" value={m} onChange={(v) => a.setMode(code, v)} options={[{ value: 'annuel', label: 'Annuel ÷ 12' }, { value: 'mensuel', label: 'Mensuel' }]} />
-      {m === 'annuel' ? <><NumInput value={entry.annuel?.[code] || 0} onChange={(v) => a.setAnnuel(code, v)} suffix="DHS/an" aria-label={`${acc.label} annuel`} /><small className="hint">= {n2(base)} DHS par mois</small></>
+      {m === 'annuel' ? <><NumInput value={entry.annuel?.[code] || 0} onChange={(v) => a.setAnnuel(code, v)} suffix="DHS/an" aria-label={`${acc.label} annuel`} /><small className="hint">= {mny(base)} {CUR_LABEL} par mois</small></>
         : <NumInput value={entry.amounts[code] || 0} onChange={(v) => a.setAmount(code, v)} suffix="DHS" aria-label={acc.label} />}
     </>);
   } else {
@@ -259,9 +259,9 @@ function AccountRow({ acc, entry, calc, api: a }) {
     <div className="acc-row">
       <span className="code">{code}</span>
       <div className="acc-name"><b>{acc.label}</b><small>{acc.mode}</small>
-        {opsPart > 0 && !calc.opsMode && <small className="ops-badge"><ClipboardList size={12} /> dont {n2(opsPart)} DHS d’opérations datées</small>}</div>
+        {opsPart > 0 && !calc.opsMode && <small className="ops-badge"><ClipboardList size={12} /> dont {mny(opsPart)} {CUR_LABEL} d’opérations datées</small>}</div>
       <div className="acc-ctl">{ctl}</div>
-      <b className="amt">{n2(calc.lignes[code])}</b>
+      <b className="amt">{mny(calc.lignes[code])}</b>
     </div>
   );
 }

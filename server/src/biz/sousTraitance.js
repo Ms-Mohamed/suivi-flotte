@@ -4,7 +4,7 @@ import { r2 } from '../../../shared/doc.js';
 import { mountCrud } from './crud.js';
 import { wrap, httpError, today, zDate, zId, zIdOpt, zMoney, zAmount, zText, zMode } from './util.js';
 import { SousTraitant, VehiculeST, Mission, PaiementST, Caisse } from './models.js';
-import { syncCaisse } from './commercial.js';
+import { syncCaisse, checkCaisse } from './commercial.js';
 
 const tiersBody = z.object({ nom: z.string().trim().min(1, 'Le nom est obligatoire').max(120), ice: zText(30), if: zText(30), rc: zText(30), adresse: zText(200), ville: zText(60), telephone: zText(40), email: zText(120), contact: zText(80), notes: zText(1000), actif: z.boolean().default(true) });
 const paidByMission = async (ids) => { const m = new Map(); for (const p of await PaiementST.find({ mission: { $in: ids } }).lean()) m.set(String(p.mission), (m.get(String(p.mission)) || 0) + p.montant); return m; };
@@ -58,6 +58,7 @@ export function mountSousTraitance(r) {
       if (b.mission) { const m = await Mission.findById(b.mission).lean(); if (!m || m.type !== 'soustraite') throw httpError(404, 'Mission sous-traitée introuvable'); if (String(m.sousTraitant) !== String(b.sousTraitant)) throw httpError(400, "Cette mission est confiée à un autre sous-traitant");
         const paid = (await paidByMission([m._id])).get(String(m._id)) || 0; const reste = m.coutST - paid + (ex && String(ex.mission) === String(b.mission) ? ex.montant : 0);
         if (b.montant > reste + 0.005) throw httpError(400, `Le paiement dépasse le reste dû pour cette mission (${r2(reste)} DHS)`); }
+      if (b.mode === 'especes') await checkCaisse(req, b.montant, ex ? { source: 'paiement_st', refId: String(ex._id) } : null);
     },
     post: (d) => syncCaisse('paiement_st', d._id, { date: d.date, sens: 'sortie', libelle: `Sous-traitant ${d.reference || ''}`.trim(), montant: d.montant, mode: d.mode }), onDelete: (d) => Caisse.deleteMany({ source: 'paiement_st', refId: String(d._id) }),
     summary: (docs) => ({ kpis: { nb: docs.length, total: r2(docs.reduce((s, p) => s + p.montant, 0)) } }) });

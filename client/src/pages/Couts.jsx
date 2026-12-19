@@ -89,15 +89,15 @@ export function FuelInvoices() {
   const ready = items.reduce((n, i) => n + (i.preview?.kpis.valides || 0), 0);
   const confirm = async () => {
     setBusy(true);
-    const tot = { crees: 0, completes: 0, lies: 0, aucun: 0, ambigus: 0, factures: 0 };
+    const tot = { crees: 0, completes: 0, lies: 0, aucun: 0, ambigus: 0, factures: 0 }; const achats = [];
     try {
       for (const { file, preview } of items) {
         if (!preview?.kpis.valides) continue;
         const r = await upload(query('valider'), file);
-        tot.crees += r.crees; tot.completes += r.completes || 0;
+        tot.crees += r.crees; tot.completes += r.completes || 0; if (r.achat) achats.push(r.achat.numero);
         for (const k of ['lies', 'aucun', 'ambigus', 'factures']) tot[k] += r.dossiers?.[k] || 0;
       }
-      toast(L(`${tot.crees} line(s) imported, ${tot.lies} added to a dossier, ${tot.aucun + tot.ambigus + tot.factures} left without dossier`, `${tot.crees} ligne(s) importée(s), ${tot.lies} ajoutée(s) à un dossier, ${tot.aucun + tot.ambigus + tot.factures} sans dossier`));
+      toast(L(`${tot.crees} line(s) imported, ${tot.lies} added to a dossier, ${tot.aucun + tot.ambigus + tot.factures} left without dossier`, `${tot.crees} ligne(s) importée(s), ${tot.lies} ajoutée(s) à un dossier, ${tot.aucun + tot.ambigus + tot.factures} sans dossier`) + (achats.length ? L(` — purchase ${achats.join(', ')} created in Achats`, ` — achat ${achats.join(', ')} créé dans Achats`) : ''));
       setItems([]);
     } catch (e) { toast(e.message, 'err'); } finally { setBusy(false); }
   };

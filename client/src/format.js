@@ -4,8 +4,23 @@ const f2 = new Intl.NumberFormat(NUM_LOCALE, { minimumFractionDigits: 2, maximum
 export const n0 = (v) => f0.format(Math.round(v || 0));
 export const n2 = (v) => f2.format(v || 0);
 export { DEC };
-export const dhs = (v, dec = 0) => `${dec ? n2(v) : n0(v)} DHS`;
-export const compact = (v) => {
+
+/* ---------- Devise d'affichage : MAD (devise des données) ou EUR (conversion à l'affichage, taux des paramètres) ---------- */
+export const CUR = (() => { try { return localStorage.getItem('sf_cur') === 'EUR' ? 'EUR' : 'MAD'; } catch { return 'MAD'; } })();
+export const CUR_LABEL = CUR === 'EUR' ? 'EUR' : 'DHS';
+let eurRate = 10.8; // 1 EUR = eurRate MAD ; mis à jour depuis les paramètres
+export const setEurRate = (r) => { if (Number(r) > 0) eurRate = Number(r); };
+export const toCur = (v) => (CUR === 'EUR' ? (v || 0) / eurRate : v || 0);
+export function setCur(c) {
+  try { localStorage.setItem('sf_cur', c === 'EUR' ? 'EUR' : 'MAD'); } catch { /* ignore */ }
+  window.location.reload();
+}
+/** Montant converti dans la devise d'affichage, avec 2 décimales (mny) ou sans décimale (mny0). */
+export const mny = (v) => n2(toCur(v));
+export const mny0 = (v) => n0(toCur(v));
+export const dhs = (v, dec = 0) => `${dec ? mny(v) : mny0(v)} ${CUR_LABEL}`;
+export const compact = (raw) => {
+  const v = toCur(raw);
   const a = Math.abs(v || 0);
   if (a >= 1e6) return `${(v / 1e6).toFixed(1).replace('.', DEC)} M`;
   if (a >= 1e3) return `${n0(v / 1e3)} k`;

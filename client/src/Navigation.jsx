@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, useLocation, useParams } from 'react-router-dom';
-import { Banknote, BellRing, Briefcase, CalendarDays, ChartColumn, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Coins, Contact, FilePlus, FileText, FileUp, FolderOpen, Fuel, Gauge, Handshake, History, Hourglass, Layers, LayoutDashboard, Paperclip, Receipt, Route, Settings, ShieldCheck, ShoppingCart, Siren, SlidersHorizontal, Smartphone, TrendingUp, Users } from 'lucide-react';
+import { Banknote, BellRing, Briefcase, CalendarDays, ChartColumn, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, Coins, Contact, FilePlus, FileText, FileUp, FolderOpen, Fuel, Gauge, Handshake, History, Hourglass, Layers, LayoutDashboard, Paperclip, Receipt, Route, Settings, ShieldCheck, ShoppingCart, Siren, SlidersHorizontal, Smartphone, TrendingUp, Truck, Users } from 'lucide-react';
 import { IS_EN } from './i18n/lang.js';
-import { menuFor, isItemActive, tabGroupFor, findSoon } from './nav.js';
+import { menuFor, isItemActive, tabGroupFor, subTabGroupFor, tabActive, findSoon } from './nav.js';
 import { AlertesVehicules } from './pages/FleetExtra.jsx';
 import { AlertesRH } from './pages/RH.jsx';
 import { DocumentAlerts } from './pages/AdminDocs.jsx';
 
 // Icônes du menu, référencées par leur nom dans nav.js.
-const Icons = { Banknote, BellRing, Briefcase, CalendarDays, ChartColumn, ClipboardCheck, ClipboardList, Coins, Contact, FilePlus, FileText, FileUp, FolderOpen, Fuel, Gauge, Handshake, History, Layers, LayoutDashboard, Paperclip, Receipt, Route, ShieldCheck, ShoppingCart, Siren, Smartphone, TrendingUp, Users };
+const Icons = { Banknote, BellRing, Briefcase, CalendarDays, ChartColumn, ClipboardCheck, ClipboardList, Coins, Contact, FilePlus, FileText, FileUp, FolderOpen, Fuel, Gauge, Handshake, History, Layers, LayoutDashboard, Paperclip, Receipt, Route, ShieldCheck, ShoppingCart, Siren, Smartphone, TrendingUp, Truck, Users };
 const Cog = Settings;
 const UsersIcon = Users;
 const NAV_STATE_KEY = 'sf_nav_menu';
@@ -21,11 +21,11 @@ function readOpenSections() {
   try { return JSON.parse(localStorage.getItem(NAV_STATE_KEY) || '[]'); } catch { return []; }
 }
 
-/** Menu latéral : reprend la feuille Excel (sections repliables, sous-éléments, sections à lien unique). */
+/** Menu latéral : sections repliables à plusieurs entrées, ou lien direct quand la section n'a qu'une entrée. */
 export function SideNav({ role }) {
   const { pathname } = useLocation();
   const sections = menuFor(role);
-  const activeSection = sections.find((s) => (s.items ? s.items.some((i) => isItemActive(i, pathname) || (i.children || []).some((c) => isItemActive(c, pathname))) : false))?.id;
+  const activeSection = sections.find((s) => (s.items ? s.items.some((i) => isItemActive(i, pathname)) : false))?.id;
   const [open, setOpen] = useState(readOpenSections);
   useEffect(() => { if (activeSection) setOpen((o) => (o.includes(activeSection) ? o : [...o, activeSection])); }, [activeSection]);
   const toggle = (id) => setOpen((o) => {
@@ -44,9 +44,6 @@ export function SideNav({ role }) {
           {open.includes(s.id) && s.items.map((i) => (
             <React.Fragment key={i.to}>
               <NavLink to={i.to} end={i.end} className={() => `navlink sub ${isItemActive(i, pathname) ? 'active' : ''}`}><Icon name={i.icon} size={17} />{label(i)}</NavLink>
-              {(i.children || []).map((c) => (
-                <NavLink key={c.to} to={c.to} className={() => `navlink child ${isItemActive(c, pathname) ? 'active' : ''}`}>{label(c)}</NavLink>
-              ))}
             </React.Fragment>
           ))}
         </div>
@@ -57,16 +54,18 @@ export function SideNav({ role }) {
   );
 }
 
-/** Onglets en haut de page : pages existantes rangées sous un élément du menu. */
+/** Onglets en haut de page : pages existantes rangées sous un élément du menu (et, au besoin, une seconde barre de détail). */
 export function PageTabs({ role }) {
   const { pathname } = useLocation();
   const tabs = tabGroupFor(pathname, role);
   if (!tabs) return null;
-  return (
-    <nav className="page-tabs no-print" aria-label="Onglets">
-      {tabs.map((t) => <NavLink key={t.to} to={t.to} end className={({ isActive }) => `page-tab ${isActive ? 'active' : ''}`}>{t.label}</NavLink>)}
+  const sub = subTabGroupFor(pathname, role);
+  const bar = (list, cls = '') => (
+    <nav className={`page-tabs no-print ${cls}`} aria-label="Onglets">
+      {list.map((t) => <NavLink key={t.to} to={t.to} className={() => `page-tab ${tabActive(t, pathname) ? 'active' : ''}`}>{t.label}</NavLink>)}
     </nav>
   );
+  return <>{bar(tabs)}{sub && bar(sub, 'sub')}</>;
 }
 
 const GEAR_LINKS = [

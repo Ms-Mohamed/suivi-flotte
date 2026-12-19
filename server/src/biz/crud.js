@@ -11,7 +11,7 @@ import { validDate } from '../ops.js';
 export function mountCrud(r, cfg) {
   const { path, Model, body, populate = [], search = [], filters = [], dateField, sort = { createdAt: -1 }, view = (d) => d } = cfg;
   const guardW = cfg.write === 'admin' ? requireRole() : requireRole(...(cfg.write || ['saisie']));
-  const guardR = cfg.read === 'admin' ? [requireRole()] : [];
+  const guardR = cfg.read === 'admin' ? [requireRole()] : Array.isArray(cfg.read) ? [requireRole(...cfg.read)] : [];
   const find = (f) => { let q = Model.find(f).sort(sort); for (const p of populate) q = q.populate(p); return q.lean(); };
 
   const filterFrom = (q) => {

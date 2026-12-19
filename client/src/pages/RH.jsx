@@ -5,26 +5,43 @@ import { useApp } from '../App.jsx';
 import { Kpi, Modal, MonthPicker, NumInput, Spinner, Empty, useToast } from '../components.jsx';
 import { CrudPage, Pill, useOptions, REFS } from '../crud.jsx';
 import { PrintPortal, CompanyHead, CompanyFoot } from '../docs.jsx';
-import { n2, fmtDate, todayStr, monthLong, montantEnLettres } from '../format.js';
+import { n2, fmtDate, todayStr, monthLong, montantEnLettres, mny, CUR_LABEL } from '../format.js';
 import { PayModal, ReportPage, neg, MODE_OPTS } from './common.jsx';
 
 const CONTRATS = ['CDI', 'CDD', 'ANAPEC', 'Stage', 'Journalier', 'Autre'].map((x) => [x, x]);
 const POINT = { present: ['Présent', 'pos'], absent: ['Absent', 'neg'], conge: ['Congé', 'info'], maladie: ['Maladie', 'warn'], ferie: ['Férié', ''], heures_sup: ['Heures sup.', 'info'] };
 const emp = (r) => r.employe && <span>{r.employe.nom}<small className="muted" style={{ display: 'block' }}>{r.employe.matricule}</small></span>;
 
+const EMP_DEFAULTS = { statut: 'actif', typeContrat: 'CDI', typeSalaire: 'mensuel', soumisCnss: true, departement: 'Exploitation' };
+const STATUT_FILTER = { key: 'statut', label: 'Statut', options: [['actif', 'Actif'], ['inactif', 'Inactif']] };
+const statutPill = (r) => <Pill tone={r.statut === 'actif' ? 'pos' : ''}>{r.statut === 'actif' ? 'Actif' : 'Inactif'}</Pill>;
+
+/** Chauffeurs = employés dont le poste est chauffeur / driver. Même fiche que RH (la modification remplace toute la fiche, salaire compris). */
+export function Chauffeurs() {
+  return <CrudPage title="Chauffeurs" subtitle="Liste des chauffeurs — ajoutez-les ici et affectez leur camion (fiche employé RH, accès administrateur)" endpoint="/rh/employes" extraQuery={{ chauffeurs: '1' }} adminOnly
+    addLabel="Nouveau chauffeur" searchPlaceholder="Nom, matricule, CIN, téléphone…" defaults={{ ...EMP_DEFAULTS, poste: 'Chauffeur' }} filters={[STATUT_FILTER]}
+    kpis={(d) => [{ label: 'Chauffeurs', value: d.kpis?.total ?? 0, sub: `${d.kpis?.actifs ?? 0} actifs` }, { label: 'Avec camion affecté', value: (d.items || []).filter((r) => r.truck).length }]}
+    fields={EMP_FIELDS}
+    columns={[{ label: 'Matricule', render: (r) => r.matricule }, { label: 'Nom', render: (r) => <strong>{r.nom}</strong> }, { key: 'poste', label: 'Poste' }, { label: 'Téléphone', render: (r) => r.telephone || '—' },
+      { label: 'CIN', render: (r) => r.cin || '—' }, { label: 'Camion', render: (r) => r.truck?.immatriculation || '—' }, { label: 'Statut', render: statutPill }]}
+    emptyTitle="Aucun chauffeur" emptyText="Ajoutez un chauffeur : il apparaîtra dans les trajets des dossiers, le camion affecté et l'application chauffeurs." />;
+}
+
 export function Employes() {
-  return <CrudPage title="Employés" subtitle="Dossier du personnel (accès administrateur)" endpoint="/rh/employes" adminOnly addLabel="Nouvel employé" searchPlaceholder="Nom, matricule, CIN…" defaults={{ statut: 'actif', typeContrat: 'CDI', typeSalaire: 'mensuel', soumisCnss: true, departement: 'Exploitation' }}
-    filters={[{ key: 'statut', label: 'Statut', options: [['actif', 'Actif'], ['inactif', 'Inactif']] }, { key: 'typeContrat', label: 'Contrat', options: CONTRATS }]}
-    kpis={(d) => [{ label: 'Employés', value: d.kpis?.total ?? 0, sub: `${d.kpis?.actifs ?? 0} actifs` }, { label: 'Masse salariale mensuelle', value: n2(d.kpis?.masseSalaire ?? d.kpis?.masseSalariale), sub: 'salaires mensuels de base' }]}
-    fields={[{ key: 'nom', label: 'Nom complet', required: true, span: 2 }, { key: 'matricule', label: 'Matricule', hint: 'Vide = automatique (E001…)' }, { key: 'cin', label: 'CIN' }, { key: 'cnss', label: 'N° CNSS' }, { key: 'poste', label: 'Poste (chauffeur, mécanicien…)', list: ['Chauffeur', 'Mécanicien', 'Administratif', 'Comptable', 'Agent d\'exploitation'] },
+  return <CrudPage title="Employés" subtitle="Dossier du personnel (accès administrateur)" endpoint="/rh/employes" adminOnly addLabel="Nouvel employé" searchPlaceholder="Nom, matricule, CIN…" defaults={EMP_DEFAULTS}
+    filters={[STATUT_FILTER, { key: 'typeContrat', label: 'Contrat', options: CONTRATS }]}
+    kpis={(d) => [{ label: 'Employés', value: d.kpis?.total ?? 0, sub: `${d.kpis?.actifs ?? 0} actifs` }, { label: 'Masse salariale mensuelle', value: mny(d.kpis?.masseSalaire ?? d.kpis?.masseSalariale), sub: 'salaires mensuels de base' }]}
+    fields={EMP_FIELDS}
+    columns={[{ label: 'Matricule', render: (r) => r.matricule }, { label: 'Nom', render: (r) => <strong>{r.nom}</strong> }, { key: 'poste', label: 'Poste' }, { label: 'Contrat', render: (r) => <span>{r.typeContrat}{r.dateFinContrat && <small className="muted" style={{ display: 'block' }}>jusqu'au {fmtDate(r.dateFinContrat)}</small>}</span> },
+      { label: 'Salaire', align: 'r', render: (r) => `${mny(r.salaireBase)} /${{ mensuel: 'mois', journalier: 'jour', horaire: 'h' }[r.typeSalaire]}` }, { label: 'Camion', render: (r) => r.truck?.immatriculation || '—' }, { label: 'Statut', render: statutPill }]}
+    emptyTitle="Aucun employé" />;
+}
+
+const EMP_FIELDS = [{ key: 'nom', label: 'Nom complet', required: true, span: 2 }, { key: 'matricule', label: 'Matricule', hint: 'Vide = automatique (E001…)' }, { key: 'cin', label: 'CIN' }, { key: 'cnss', label: 'N° CNSS' }, { key: 'poste', label: 'Poste (chauffeur, mécanicien…)', list: ['Chauffeur', 'Mécanicien', 'Administratif', 'Comptable', 'Agent d\'exploitation'] },
       { key: 'departement', label: 'Département' }, { key: 'telephone', label: 'Téléphone' }, { key: 'email', label: 'E-mail', type: 'email' }, { key: 'adresse', label: 'Adresse', span: 2 }, { key: 'dateNaissance', label: 'Date de naissance', type: 'date' }, { key: 'dateEmbauche', label: "Date d'embauche", type: 'date' },
       { key: 'typeContrat', label: 'Type de contrat', type: 'select', options: CONTRATS }, { key: 'dateDebutContrat', label: 'Début du contrat', type: 'date' }, { key: 'dateFinContrat', label: 'Fin du contrat', type: 'date' },
       { key: 'typeSalaire', label: 'Type de salaire', type: 'select', options: [['mensuel', 'Mensuel'], ['journalier', 'Journalier'], ['horaire', 'Horaire']] }, { key: 'salaireBase', label: 'Salaire de base (par mois / jour / heure)', type: 'money' },
-      { key: 'truck', label: 'Camion affecté', type: 'ref', ref: 'trucks', empty: '— Aucun —' }, { key: 'statut', label: 'Statut', type: 'select', options: [['actif', 'Actif'], ['inactif', 'Inactif']] }, { key: 'soumisCnss', label: 'CNSS', type: 'check', checkLabel: 'Soumis à la CNSS / AMO' }, { key: 'observation', label: 'Observation', type: 'textarea' }]}
-    columns={[{ label: 'Matricule', render: (r) => r.matricule }, { label: 'Nom', render: (r) => <strong>{r.nom}</strong> }, { key: 'poste', label: 'Poste' }, { label: 'Contrat', render: (r) => <span>{r.typeContrat}{r.dateFinContrat && <small className="muted" style={{ display: 'block' }}>jusqu'au {fmtDate(r.dateFinContrat)}</small>}</span> },
-      { label: 'Salaire', align: 'r', render: (r) => `${n2(r.salaireBase)} /${{ mensuel: 'mois', journalier: 'jour', horaire: 'h' }[r.typeSalaire]}` }, { label: 'Camion', render: (r) => r.truck?.immatriculation || '—' }, { label: 'Statut', render: (r) => <Pill tone={r.statut === 'actif' ? 'pos' : ''}>{r.statut === 'actif' ? 'Actif' : 'Inactif'}</Pill> }]}
-    emptyTitle="Aucun employé" />;
-}
+      { key: 'truck', label: 'Camion affecté', type: 'ref', ref: 'trucks', empty: '— Aucun —' }, { key: 'statut', label: 'Statut', type: 'select', options: [['actif', 'Actif'], ['inactif', 'Inactif']] }, { key: 'soumisCnss', label: 'CNSS', type: 'check', checkLabel: 'Soumis à la CNSS / AMO' }, { key: 'observation', label: 'Observation', type: 'textarea' }];
 
 function LotModal({ onClose, onDone }) {
   const toast = useToast(); const list = useOptions(REFS.employes.url);
@@ -68,9 +85,9 @@ export function Pointage() {
 export function Avances() {
   return <CrudPage title="Avances sur salaire" subtitle="Le remboursement mensuel est déduit automatiquement de la paie à la validation" endpoint="/rh/avances" adminOnly addLabel="Nouvelle avance" dateFilter defaults={{ date: todayStr() }}
     filters={[{ key: 'employe', label: 'Employé', type: 'ref', ref: 'employes' }, { key: 'statut', label: 'Statut', options: [['en_cours', 'En cours'], ['soldee', 'Soldée']] }]}
-    kpis={(d) => [{ label: 'Avances', value: d.kpis?.nb ?? 0, sub: `${d.kpis?.enCours ?? 0} en cours` }, { label: 'Total accordé', value: n2(d.kpis?.total) }, { label: 'Reste à rembourser', value: n2(d.kpis?.solde), tone: d.kpis?.solde ? 'neg' : '' }]}
-    fields={[{ key: 'employe', label: 'Employé', type: 'ref', ref: 'employes', required: true }, { key: 'date', label: 'Date', type: 'date', required: true }, { key: 'montant', label: 'Montant', type: 'money', required: true }, { key: 'remboursementMensuel', label: 'Remboursement mensuel', type: 'money' }, { key: 'motif', label: 'Motif', span: 2 }]}
-    columns={[{ label: 'Date', render: (r) => fmtDate(r.date) }, { label: 'Employé', render: emp }, { label: 'Motif', render: (r) => r.motif || '—' }, { label: 'Montant', align: 'r', render: (r) => n2(r.montant) }, { label: 'Par mois', align: 'r', render: (r) => n2(r.remboursementMensuel) }, { label: 'Solde', align: 'r', render: (r) => <b className={r.solde > 0 ? 'neg' : ''}>{n2(r.solde)}</b> }, { label: 'Statut', render: (r) => <Pill tone={r.statut === 'soldee' ? 'pos' : 'warn'}>{r.statut === 'soldee' ? 'Soldée' : 'En cours'}</Pill> }]}
+    kpis={(d) => [{ label: 'Avances', value: d.kpis?.nb ?? 0, sub: `${d.kpis?.enCours ?? 0} en cours` }, { label: 'Total accordé', value: mny(d.kpis?.total) }, { label: 'Reste à rembourser', value: mny(d.kpis?.solde), tone: d.kpis?.solde ? 'neg' : '' }]}
+    fields={[{ key: 'employe', label: 'Employé', type: 'ref', ref: 'employes', required: true }, { key: 'date', label: 'Date', type: 'date', required: true }, { key: 'montant', label: 'Montant', type: 'money', required: true }, { key: 'remboursementMensuel', label: 'Remboursement mensuel', type: 'money' }, { key: 'mode', label: 'Versée par', type: 'select', options: MODE_OPTS, default: 'especes', hint: 'En espèces : sortie de caisse automatique' }, { key: 'motif', label: 'Motif', span: 2 }]}
+    columns={[{ label: 'Date', render: (r) => fmtDate(r.date) }, { label: 'Employé', render: emp }, { label: 'Motif', render: (r) => r.motif || '—' }, { label: 'Montant', align: 'r', render: (r) => mny(r.montant) }, { label: 'Par mois', align: 'r', render: (r) => mny(r.remboursementMensuel) }, { label: 'Solde', align: 'r', render: (r) => <b className={r.solde > 0 ? 'neg' : ''}>{mny(r.solde)}</b> }, { label: 'Statut', render: (r) => <Pill tone={r.statut === 'soldee' ? 'pos' : 'warn'}>{r.statut === 'soldee' ? 'Soldée' : 'En cours'}</Pill> }]}
     emptyTitle="Aucune avance" />;
 }
 
@@ -78,9 +95,9 @@ export function Primes() {
   return <CrudPage title="Primes & retenues" subtitle="Ajoutées au brut (primes) ou déduites du net (retenues) — celles du gasoil arrivent depuis la page Gasoil" endpoint="/rh/primes" adminOnly addLabel="Nouvelle ligne" dateFilter defaults={{ date: todayStr(), type: 'prime' }}
     rowLock={(r) => r.source !== 'manuel'}
     filters={[{ key: 'employe', label: 'Employé', type: 'ref', ref: 'employes' }, { key: 'type', label: 'Type', options: [['prime', 'Prime'], ['retenue', 'Retenue']] }, { key: 'source', label: 'Origine', options: [['manuel', 'Manuelle'], ['gasoil', 'Gasoil']] }]}
-    kpis={(d) => [{ label: 'Primes', value: n2(d.kpis?.primes), tone: 'pos' }, { label: 'Retenues', value: n2(d.kpis?.retenues), tone: 'neg' }, { label: 'Lignes', value: d.kpis?.nb ?? 0 }]}
+    kpis={(d) => [{ label: 'Primes', value: mny(d.kpis?.primes), tone: 'pos' }, { label: 'Retenues', value: mny(d.kpis?.retenues), tone: 'neg' }, { label: 'Lignes', value: d.kpis?.nb ?? 0 }]}
     fields={[{ key: 'employe', label: 'Employé', type: 'ref', ref: 'employes', required: true }, { key: 'date', label: 'Date', type: 'date', required: true }, { key: 'type', label: 'Type', type: 'select', options: [['prime', 'Prime'], ['retenue', 'Retenue']] }, { key: 'montant', label: 'Montant', type: 'money', required: true }, { key: 'libelle', label: 'Libellé', required: true, span: 2 }]}
-    columns={[{ label: 'Date', render: (r) => fmtDate(r.date) }, { label: 'Employé', render: emp }, { label: 'Type', render: (r) => <Pill tone={r.type === 'prime' ? 'pos' : 'neg'}>{r.type === 'prime' ? 'Prime' : 'Retenue'}</Pill> }, { label: 'Libellé', render: (r) => r.libelle }, { label: 'Origine', render: (r) => (r.source === 'gasoil' ? <Pill tone="info">Gasoil</Pill> : 'Manuelle') }, { label: 'Montant', align: 'r', render: (r) => n2(r.montant) }]}
+    columns={[{ label: 'Date', render: (r) => fmtDate(r.date) }, { label: 'Employé', render: emp }, { label: 'Type', render: (r) => <Pill tone={r.type === 'prime' ? 'pos' : 'neg'}>{r.type === 'prime' ? 'Prime' : 'Retenue'}</Pill> }, { label: 'Libellé', render: (r) => r.libelle }, { label: 'Origine', render: (r) => (r.source === 'gasoil' ? <Pill tone="info">Gasoil</Pill> : 'Manuelle') }, { label: 'Montant', align: 'r', render: (r) => mny(r.montant) }]}
     emptyTitle="Aucune prime ni retenue" />;
 }
 
@@ -89,7 +106,7 @@ export function Contrats() {
     filters={[{ key: 'employe', label: 'Employé', type: 'ref', ref: 'employes' }, { key: 'statut', label: 'Statut', options: [['actif', 'Actif'], ['termine', 'Terminé']] }, { key: 'type', label: 'Type', options: CONTRATS }]}
     fields={[{ key: 'employe', label: 'Employé', type: 'ref', ref: 'employes', required: true }, { key: 'type', label: 'Type', type: 'select', options: CONTRATS }, { key: 'dateDebut', label: 'Début', type: 'date', required: true }, { key: 'dateFin', label: 'Fin', type: 'date', hint: 'Obligatoire pour un CDD' }, { key: 'salaireBase', label: 'Salaire de base', type: 'money' }, { key: 'poste', label: 'Poste' },
       { key: 'statut', label: 'Statut', type: 'select', options: [['actif', 'Actif'], ['termine', 'Terminé']] }, { key: 'observation', label: 'Observation', type: 'textarea' }]}
-    columns={[{ label: 'Employé', render: emp }, { label: 'Type', render: (r) => r.type }, { label: 'Début', render: (r) => fmtDate(r.dateDebut) }, { label: 'Fin', render: (r) => fmtDate(r.dateFin) }, { label: 'Poste', render: (r) => r.poste || '—' }, { label: 'Salaire', align: 'r', render: (r) => n2(r.salaireBase) }, { label: 'Statut', render: (r) => <Pill tone={r.statut === 'actif' ? 'pos' : ''}>{r.statut === 'actif' ? 'Actif' : 'Terminé'}</Pill> }]}
+    columns={[{ label: 'Employé', render: emp }, { label: 'Type', render: (r) => r.type }, { label: 'Début', render: (r) => fmtDate(r.dateDebut) }, { label: 'Fin', render: (r) => fmtDate(r.dateFin) }, { label: 'Poste', render: (r) => r.poste || '—' }, { label: 'Salaire', align: 'r', render: (r) => mny(r.salaireBase) }, { label: 'Statut', render: (r) => <Pill tone={r.statut === 'actif' ? 'pos' : ''}>{r.statut === 'actif' ? 'Actif' : 'Terminé'}</Pill> }]}
     emptyTitle="Aucun contrat" />;
 }
 
@@ -107,7 +124,7 @@ const BS = { brouillon: ['Brouillon', ''], validee: ['Validé', 'info'], payee: 
 function IrCell({ b, onSaved }) {
   const toast = useToast(); const [v, setV] = useState(b.ir);
   useEffect(() => setV(b.ir), [b.ir]);
-  if (b.statut !== 'brouillon') return n2(b.ir);
+  if (b.statut !== 'brouillon') return mny(b.ir);
   const save = async () => { if (v === b.ir) return; try { await api(`/rh/paie/bulletins/${b._id}`, { method: 'PUT', body: { ir: v } }); onSaved(); } catch (e) { toast(e.message, 'err'); setV(b.ir); } };
   return <span onBlur={save}><NumInput value={v} onChange={setV} width={96} aria-label="IR" /></span>;
 }
@@ -156,27 +173,27 @@ export function Paie() {
       </div>
       {!data ? <div className="center"><Spinner /></div> : (
         <>
-          <section className="kpis"><Kpi label="Bulletins" value={t.nb ?? 0} sub={`${t.payes ?? 0} payé(s)`} /><Kpi label="Brut total" value={n2(t.brut)} /><Kpi label="CNSS + AMO" value={n2((t.cnss || 0) + (t.amo || 0))} /><Kpi label="IR" value={n2(t.ir)} /><Kpi label="Net à payer" value={n2(t.net)} tone="pos" /></section>
+          <section className="kpis"><Kpi label="Bulletins" value={t.nb ?? 0} sub={`${t.payes ?? 0} payé(s)`} /><Kpi label="Brut total" value={mny(t.brut)} /><Kpi label="CNSS + AMO" value={mny((t.cnss || 0) + (t.amo || 0))} /><Kpi label="IR" value={mny(t.ir)} /><Kpi label="Net à payer" value={mny(t.net)} tone="pos" /></section>
           {items.length === 0 ? <Empty title="Aucun bulletin">Cliquez sur « Générer la paie » pour calculer {monthLong(periode)}.</Empty> : (
             <div className="card table-wrap" style={{ padding: 8 }}>
               <table className="tbl"><thead><tr><th>Employé</th><th className="r">Base</th><th className="r">H. sup.</th><th className="r">Primes</th><th className="r">Absences</th><th className="r">Brut</th><th className="r">CNSS</th><th className="r">AMO</th><th className="r">IR</th><th className="r">Retenues</th><th className="r">Avances</th><th className="r">Net</th><th>Statut</th><th /></tr></thead>
                 <tbody>{items.map((b) => (
                   <tr key={b._id}><td>{b.employe && <span><strong>{b.employe.nom}</strong><small className="muted" style={{ display: 'block' }}>{b.employe.matricule} · {b.joursTravailles} j</small></span>}</td>
-                    <td className="r num">{n2(b.base)}</td><td className="r num">{n2(b.montantHeuresSup)}</td><td className="r num">{n2(b.primes)}</td><td className="r num">{b.retenueAbsences ? `−${n2(b.retenueAbsences)}` : '—'}</td><td className="r num"><b>{n2(b.brut)}</b></td>
-                    <td className="r num">{n2(b.cnss)}</td><td className="r num">{n2(b.amo)}</td><td className="r"><IrCell b={b} onSaved={load} /></td><td className="r num">{n2(b.retenues)}</td><td className="r num">{n2(b.avances)}</td><td className="r num"><b>{n2(b.net)}</b></td>
+                    <td className="r num">{mny(b.base)}</td><td className="r num">{mny(b.montantHeuresSup)}</td><td className="r num">{mny(b.primes)}</td><td className="r num">{b.retenueAbsences ? `−${mny(b.retenueAbsences)}` : '—'}</td><td className="r num"><b>{mny(b.brut)}</b></td>
+                    <td className="r num">{mny(b.cnss)}</td><td className="r num">{mny(b.amo)}</td><td className="r"><IrCell b={b} onSaved={load} /></td><td className="r num">{mny(b.retenues)}</td><td className="r num">{mny(b.avances)}</td><td className="r num"><b>{mny(b.net)}</b></td>
                     <td><Pill tone={BS[b.statut][1]}>{BS[b.statut][0]}</Pill></td>
                     <td><div className="act">
                       <button className="icon-btn" title="Bulletin" aria-label="Bulletin" onClick={() => openSlip(b)}><Printer size={16} /></button>
                       {b.statut === 'validee' && <button className="icon-btn" title="Payer" aria-label="Payer" onClick={() => setPay(b)}><Wallet size={16} /></button>}
                       {b.statut === 'payee' && <button className="icon-btn" title="Annuler le paiement" aria-label="Annuler le paiement" onClick={() => post(`/rh/paie/bulletins/${b._id}/annuler-paiement`, {}, 'Paiement annulé', 'Annuler ce paiement ?')}><Undo2 size={16} /></button>}
                     </div></td></tr>))}</tbody>
-                <tfoot><tr><td>Total</td><td /><td /><td className="r num">{n2(t.primes)}</td><td /><td className="r num">{n2(t.brut)}</td><td className="r num">{n2(t.cnss)}</td><td className="r num">{n2(t.amo)}</td><td className="r num">{n2(t.ir)}</td><td className="r num">{n2(t.retenues)}</td><td className="r num">{n2(t.avances)}</td><td className="r num">{n2(t.net)}</td><td /><td /></tr></tfoot></table>
+                <tfoot><tr><td>Total</td><td /><td /><td className="r num">{mny(t.primes)}</td><td /><td className="r num">{mny(t.brut)}</td><td className="r num">{mny(t.cnss)}</td><td className="r num">{mny(t.amo)}</td><td className="r num">{mny(t.ir)}</td><td className="r num">{mny(t.retenues)}</td><td className="r num">{mny(t.avances)}</td><td className="r num">{mny(t.net)}</td><td /><td /></tr></tfoot></table>
             </div>
           )}
         </>
       )}
       {slip && <PrintPortal onClose={() => setSlip(null)} title="Bulletin de paie"><BulletinSheet bu={slip} settings={settings} /></PrintPortal>}
-      {pay && <PayModal title={`Payer ${pay.employe?.nom}`} endpoint={`/rh/paie/bulletins/${pay._id}/payer`} body={{}} reste={pay.net} info={`Net à payer : ${n2(pay.net)} DHS`} onClose={() => setPay(null)} onDone={load} />}
+      {pay && <PayModal title={`Payer ${pay.employe?.nom}`} endpoint={`/rh/paie/bulletins/${pay._id}/payer`} body={{}} reste={pay.net} info={`Net à payer : ${mny(pay.net)} ${CUR_LABEL}`} onClose={() => setPay(null)} onDone={load} />}
       {cfg && (
         <Modal title="Taux de paie" onClose={() => setCfg(null)}>
           <div className="form"><div className="form-grid">

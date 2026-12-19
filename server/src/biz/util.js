@@ -8,7 +8,7 @@ export const who = (req) => req.user?.nom || req.user?.email || '';
 export const httpError = (status, message) => Object.assign(new Error(message), { status });
 // Seule une chaîne de 24 caractères hexadécimaux est un identifiant (pas un objet ni un tableau venu de la requête).
 export const isId = (v) => typeof v === 'string' && /^[a-f\d]{24}$/i.test(v);
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };   // date locale (TZ), pas UTC
 
 export const zDate = z.string().refine(validDate, 'Date invalide (AAAA-MM-JJ)');
 export const zDateOpt = z.preprocess((v) => (v == null ? '' : v), z.string().refine((s) => s === '' || validDate(s), 'Date invalide (AAAA-MM-JJ)')).default('');

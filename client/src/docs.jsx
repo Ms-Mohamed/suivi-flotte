@@ -4,7 +4,7 @@ import { Plus, Trash2, Printer, X } from 'lucide-react';
 import { calcDoc } from '../../shared/doc.js';
 import { Modal, NumInput } from './components.jsx';
 import { FieldInput, idOf } from './crud.jsx';
-import { n2, fmtDate, montantEnLettres } from './format.js';
+import { CUR, n2, fmtDate, montantEnLettres } from './format.js';
 
 export const TVA_OPTS = [0, 7, 10, 14, 20];
 export const newLigne = (tva = 20) => ({ designation: '', qte: 1, pu: 0, tva, unite: '' });
@@ -198,7 +198,7 @@ export function BLSheet({ doc, settings }) {
 export function TableSheet({ title, subtitle, settings, columns, rows, totalRow }) {
   return (
     <div className="doc-sheet">
-      <div className="doc-head"><CompanyHead settings={settings} /><div className="doc-meta"><h2 style={{ fontSize: 18 }}>{title}</h2>{subtitle && <div>{subtitle}</div>}<div>Édité le {fmtDate(new Date().toISOString().slice(0, 10))}</div></div></div>
+      <div className="doc-head"><CompanyHead settings={settings} /><div className="doc-meta"><h2 style={{ fontSize: 18 }}>{title}</h2>{subtitle && <div>{subtitle}</div>}{CUR === 'EUR' && <div><i>Montants en EUR — conversion indicative (valeurs comptables en MAD)</i></div>}<div>Édité le {fmtDate(new Date().toISOString().slice(0, 10))}</div></div></div>
       <table>
         <thead><tr>{columns.map((c, i) => <th key={i} className={c.align === 'r' ? 'r' : ''}>{c.label}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i}>{columns.map((c, j) => <td key={j} className={c.align === 'r' ? 'r' : ''}>{c.print ? c.print(r) : c.render ? c.render(r) : r[c.key]}</td>)}</tr>)}</tbody>

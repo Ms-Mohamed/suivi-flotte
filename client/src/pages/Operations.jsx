@@ -4,10 +4,28 @@ import { Plus, Pencil, Trash2, Undo2, Download, ClipboardList } from 'lucide-rea
 import { api, download } from '../api.js';
 import { useApp } from '../App.jsx';
 import { Plate, Empty, Spinner, useToast } from '../components.jsx';
-import { dhs, n0, n2 } from '../format.js';
+import { dhs, n0, n2, mny, CUR_LABEL } from '../format.js';
 import OperationForm, { todayStr } from './OperationForm.jsx';
 
 const daysAgo = (n) => new Date(Date.now() - new Date().getTimezoneOffset() * 60000 - n * 86400000).toISOString().slice(0, 10);
+/** Lundi et dimanche d'une semaine ISO « AAAA-Www » (valeur d'un champ type=week). */
+const weekRange = (v) => {
+  const [y, w] = v.split('-W').map(Number);
+  const jan4 = new Date(Date.UTC(y, 0, 4));
+  const monday = new Date(jan4.getTime() + ((w - 1) * 7 - ((jan4.getUTCDay() + 6) % 7)) * 86400000);
+  return [monday.toISOString().slice(0, 10), new Date(monday.getTime() + 6 * 86400000).toISOString().slice(0, 10)];
+};
+/** Valeur « AAAA-Www » du champ semaine si la période affichée est exactement une semaine du lundi au dimanche, sinon vide. */
+const weekValue = (from, to) => {
+  if (!from || !to) return '';
+  const a = new Date(`${from}T00:00:00Z`);
+  if (a.getUTCDay() !== 1 || new Date(a.getTime() + 6 * 86400000).toISOString().slice(0, 10) !== to) return '';
+  const thu = new Date(a.getTime() + 3 * 86400000);
+  const jan1 = new Date(Date.UTC(thu.getUTCFullYear(), 0, 1));
+  return `${thu.getUTCFullYear()}-W${String(Math.floor((thu - jan1) / 86400000 / 7) + 1).padStart(2, '0')}`;
+};
+/** Premier et dernier jour d'un mois « AAAA-MM ». */
+const monthRange = (v) => { const [y, m] = v.split('-').map(Number); return [`${v}-01`, new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)]; };
 const fmtDay = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 
 /** Journal des opérations : tous les camions, ou un seul camion si truckId est fourni. */
@@ -36,7 +54,7 @@ export function OpsJournal({ truckId, initial, reloadKey, onChanged }) {
   const changed = async () => { await load(); onChanged?.(); };
 
   const del = async (o) => {
-    if (!window.confirm(`Supprimer cette ligne (${o.compte}, ${n2(o.montant)} DHS) ? Elle reste visible dans « supprimées » et peut être restaurée.`)) return;
+    if (!window.confirm(`Supprimer cette ligne (${o.compte}, ${mny(o.montant)} ${CUR_LABEL}) ? Elle reste visible dans « supprimées » et peut être restaurée.`)) return;
     try { await api(`/operations/${o.id}`, { method: 'DELETE' }); toast('Opération supprimée'); changed(); } catch (e) { toast(e.message, 'err'); }
   };
   const restore = async (o) => { try { await api(`/operations/${o.id}/restaurer`, { method: 'POST' }); toast('Opération restaurée'); changed(); } catch (e) { toast(e.message, 'err'); } };
@@ -50,6 +68,8 @@ export function OpsJournal({ truckId, initial, reloadKey, onChanged }) {
             <select value={f.truck} onChange={(e) => set('truck', e.target.value)}><option value="">Tous les camions</option>
               {trucksAll.map((t) => <option key={t._id} value={t._id}>{t.immatriculation}{t.actif ? '' : ' (archivé)'}</option>)}</select></label>
         )}
+        <label className="field"><span>Semaine</span><input type="week" value={weekValue(f.from, f.to)} onChange={(e) => { if (!e.target.value) return; const [from, to] = weekRange(e.target.value); setF((x) => ({ ...x, from, to })); setPage(1); }} aria-label="Filtrer par semaine" /></label>
+        <label className="field"><span>Mois</span><input type="month" value={f.from && f.from.slice(0, 7) === f.to.slice(0, 7) && f.from.endsWith('-01') ? f.from.slice(0, 7) : ''} onChange={(e) => { if (!e.target.value) return; const [from, to] = monthRange(e.target.value); setF((x) => ({ ...x, from, to })); setPage(1); }} aria-label="Filtrer par mois" /></label>
         <label className="field"><span>Du</span><input type="date" value={f.from} onChange={(e) => set('from', e.target.value)} /></label>
         <label className="field"><span>Au</span><input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} /></label>
         <label className="field"><span>Type</span>
@@ -93,7 +113,7 @@ export function OpsJournal({ truckId, initial, reloadKey, onChanged }) {
                       {!truckId && <td><Link to={`/camion/${o.truck._id}`}><Plate>{o.truck.immatriculation || '—'}</Plate></Link></td>}
                       <td>{o.compte}{o.kind === 'plein' && <span className="pill info" style={{ marginLeft: 6 }}>plein</span>}{o.kind === 'entretien' && <span className="pill info" style={{ marginLeft: 6 }}>entretien</span>}{o.nbModifs > 0 && <span className="pill warn" style={{ marginLeft: 6 }}>modifié ×{o.nbModifs}</span>}</td>
                       <td className="wrap">{o.voyage || <span className="muted">—</span>}</td>
-                      <td className={`r ${o.type === 'produit' ? 'pos' : ''}`}>{o.type === 'produit' ? '+' : '−'} {n2(o.montant)}</td>
+                      <td className={`r ${o.type === 'produit' ? 'pos' : ''}`}>{o.type === 'produit' ? '+' : '−'} {mny(o.montant)}</td>
                       <td className="r">{o.km ? n0(o.km) : ''}</td>
                       <td className="wrap muted">{o.note}</td>
                       {canEdit && (

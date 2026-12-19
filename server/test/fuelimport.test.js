@@ -60,6 +60,14 @@ test('Nieves import books diesel and AdBlue to the truck and its dossier, and a 
   assert.equal(d.coutsLies, Math.round((mad(171.58) + mad(12.38)) * 100) / 100);
   assert.equal(ok(await upload('import-carburant/valider', await nievesFile(), 'nieves.xlsx')).crees, 0);
   assert.equal(ok(await get(`missions/${mission._id}`)).coutsLies, d.coutsLies);
+  // le relevé devient un achat chez le fournisseur (Achats), réglable plus tard
+  const achats = ok(await get('achats')).items;
+  const achat = achats.find((x) => x.numero === v.achat.numero);
+  assert.ok(achat, 'achat créé');
+  assert.equal(achat.fournisseur.nom, 'Nieves');
+  assert.equal(achat.totalTTC, Math.round((mad(171.58) + mad(12.38) + mad(114.38)) * 100) / 100);
+  assert.equal(achat.lignes.length, 2);
+  assert.equal(ok(await upload('import-carburant/valider', await nievesFile(), 'nieves.xlsx')).achat, null);
 });
 
 const pdfPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'as24 15-12.pdf');
@@ -83,4 +91,11 @@ test('unrecognised spreadsheet in auto mode is refused with a clear message', as
   assert.equal(r.status, 400);
   assert.match(r.body.error, /fournisseur/i);
   assert.equal((await upload('import-carburant/apercu?fournisseur=shell', csv, 'x.csv')).status, 200);
+});
+
+test('two simultaneous imports of the same file book each line once', async () => {
+  const csv = Buffer.from('Date;Kenteken;Product;Liters;Bedrag\n2026-12-16;5029-D-40;Diesel;200;2400\n');
+  const [x, y] = await Promise.all([upload('import-carburant/valider?fournisseur=shell', csv, 'race.csv'), upload('import-carburant/valider?fournisseur=shell', csv, 'race.csv')]);
+  assert.equal(x.status, 200); assert.equal(y.status, 200);
+  assert.equal(x.body.crees + y.body.crees, 1);
 });

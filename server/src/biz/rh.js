@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { requireRole } from '../auth.js';
-import { getSettings, Settings } from '../models.js';
+import { getSettings, Settings, Truck } from '../models.js';
 import { r2 } from '../../../shared/doc.js';
 import { mountCrud } from './crud.js';
 import { wrap, plain, who, httpError, isId, today, zDate, zDateOpt, zId, zMoney, zAmount, zText, zMode } from './util.js';
 import { Employe, Contrat, Pointage, Avance, PrimeRetenue, Bulletin, Caisse, nextSeq } from './models.js';
-import { syncCaisse } from './commercial.js';
+import { syncCaisse, checkCaisse } from './commercial.js';
 import { addDays } from '../ops.js';
 
 export const PAIE_DEFAUTS = { cnssTaux: 4.48, amoTaux: 2.26, plafondCnss: 6000, majorationHS: 25, joursMois: 26, heuresMois: 191 };
@@ -42,6 +42,18 @@ async function periodeVerrouillee(employe, date) {
 }
 const empPop = { path: 'employe', select: 'nom matricule poste' };
 
+/**
+ * Le chauffeur d'un camion se choisit à un seul endroit : « Camion affecté » de l'employé (RH).
+ * Le nom affiché sur le camion (tableau de bord, relevés, exports) est recalculé à chaque changement.
+ */
+export async function syncTruckDrivers(truckIds) {
+  const ids = [...new Set(truckIds.filter(Boolean).map(String))].filter(isId);
+  for (const id of ids) {
+    const names = (await Employe.find({ truck: id, statut: 'actif' }).sort({ nom: 1 }).select('nom').lean()).map((e) => e.nom);
+    await Truck.updateOne({ _id: id }, { $set: { chauffeur: names.join(', ').slice(0, 80) } });
+  }
+}
+
 export function mountRH(r) {
   // --- Employés ---
   const empBody = z.object({
@@ -51,10 +63,13 @@ export function mountRH(r) {
     statut: z.enum(['actif', 'inactif']).default('actif'), observation: zText(500),
   });
   mountCrud(r, { path: '/rh/employes', Model: Employe, body: empBody, populate: [{ path: 'truck', select: 'immatriculation' }], sort: { nom: 1 }, filters: ['statut', 'poste', 'typeContrat'], search: ['matricule', 'nom', 'cin', 'poste', 'telephone', 'departement'], write: 'admin', read: 'admin',
+    query: (q) => (q.chauffeurs === '1' ? { poste: { $regex: 'chauffeur|driver', $options: 'i' } } : {}),
     pre: async (b, req, ex) => {
       if (!b.matricule) b.matricule = ex?.matricule || `E${String(await nextSeq('EMP')).padStart(3, '0')}`;
       if (await Employe.exists({ matricule: b.matricule, ...(ex ? { _id: { $ne: ex._id } } : {}) })) throw httpError(409, `Le matricule ${b.matricule} existe déjà`);
     },
+    post: (doc, _req, before) => syncTruckDrivers([doc.truck, before?.truck]),
+    afterDelete: (doc) => syncTruckDrivers([doc.truck]),
     onDelete: async (d) => { if (await Bulletin.exists({ employe: d._id }) || await Pointage.exists({ employe: d._id })) throw httpError(409, 'Cet employé a un historique (paie, pointage) : passez-le en inactif'); await Promise.all([Contrat.deleteMany({ employe: d._id }), Avance.deleteMany({ employe: d._id }), PrimeRetenue.deleteMany({ employe: d._id })]); },
     summary: (docs) => ({ kpis: { total: docs.length, actifs: docs.filter((e) => e.statut === 'actif').length, masseSalariale: r2(docs.filter((e) => e.statut === 'actif' && e.typeSalaire === 'mensuel').reduce((s, e) => s + e.salaireBase, 0)) } }) });
 
@@ -95,14 +110,19 @@ export function mountRH(r) {
   }));
 
   // --- Avances ---
-  const avBody = z.object({ employe: zId, date: zDate, montant: zAmount, motif: zText(200), remboursementMensuel: zMoney });
+  const avBody = z.object({ employe: zId, date: zDate, montant: zAmount, motif: zText(200), remboursementMensuel: zMoney, mode: zMode.default('especes') });
   mountCrud(r, { path: '/rh/avances', Model: Avance, body: avBody, populate: [empPop], sort: { date: -1 }, dateField: 'date', filters: ['employe', 'statut'], refFilters: ['employe'], search: ['employe.nom', 'employe.matricule', 'motif'], write: 'admin', read: 'admin',
     pre: async (b, req, ex) => {
       if (!(await Employe.exists({ _id: b.employe }))) throw httpError(404, 'Employé introuvable');
       if (b.remboursementMensuel > b.montant) throw httpError(400, 'Le remboursement mensuel dépasse le montant de l\'avance');
       const rembourse = ex ? ex.montant - ex.solde : 0; if (b.montant < rembourse - 0.005) throw httpError(400, `Montant inférieur à ce qui a déjà été remboursé (${r2(rembourse)} DHS)`);
       b.solde = r2(b.montant - rembourse); b.statut = b.solde <= 0.005 ? 'soldee' : 'en_cours';
+      if (b.mode === 'especes') await checkCaisse(req, b.montant, ex ? { source: 'avance', refId: String(ex._id) } : null);
     },
+    // Avance versée en espèces : sortie de caisse (retirée si l'avance est supprimée ou payée autrement).
+    post: async (d) => { const e = await Employe.findById(d.employe).select('nom').lean();
+      await syncCaisse('avance', d._id, { date: d.date, sens: 'sortie', libelle: `Avance sur salaire — ${e?.nom || ''}`.trim(), montant: d.montant, mode: d.mode || 'especes' }); },
+    onDelete: (d) => Caisse.deleteMany({ source: 'avance', refId: String(d._id) }),
     canDelete: (d) => (d.montant - d.solde > 0.005 ? 'Cette avance est en cours de remboursement' : null),
     summary: (docs) => ({ kpis: { nb: docs.length, total: r2(docs.reduce((s, a) => s + a.montant, 0)), solde: r2(docs.reduce((s, a) => s + a.solde, 0)), enCours: docs.filter((a) => a.statut === 'en_cours').length } }) });
 
@@ -184,6 +204,7 @@ export function mountRH(r) {
     const b = z.object({ date: zDate.default(today()), mode: zMode.default('virement') }).parse(req.body);
     const bu = await Bulletin.findById(req.params.id).populate('employe', 'nom matricule'); if (!bu) throw httpError(404, 'Bulletin introuvable');
     if (bu.statut !== 'validee') throw httpError(409, bu.statut === 'payee' ? 'Déjà payé' : 'Validez la paie avant de payer');
+    if (b.mode === 'especes') await checkCaisse(req, bu.net);
     bu.statut = 'payee'; bu.datePaiement = b.date; bu.modePaiement = b.mode; await bu.save();
     await syncCaisse('paie', bu._id, { date: b.date, sens: 'sortie', libelle: `Salaire ${bu.periode} — ${bu.employe?.nom || ''}`, montant: bu.net, mode: b.mode });
     res.json({ ok: true });

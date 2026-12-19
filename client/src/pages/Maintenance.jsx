@@ -5,7 +5,7 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGri
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
 import { Kpi, Modal, NumInput, Plate, Empty, Spinner, useToast } from '../components.jsx';
-import { dhs, n0, n2, fmtDateTime, monthShort, compact } from '../format.js';
+import { dhs, n0, n2, fmtDateTime, monthShort, compact, mny, CUR_LABEL, mny0 } from '../format.js';
 import { LOCALE } from '../i18n/lang.js';
 import { todayStr } from './OperationForm.jsx';
 
@@ -14,7 +14,7 @@ const TYPE = { preventive: 'Préventive', curative: 'Curative' };
 const PLAN_STATUT = { en_retard: ['neg', 'En retard'], bientot: ['warn', 'Bientôt'], ok: ['pos', 'À jour'], sans_historique: ['info', 'Sans historique'] };
 const fmtDay = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }) : '—');
 const monthsAgo = (n) => { const d = new Date(); d.setMonth(d.getMonth() - n); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-const warnToast = (toast, list = []) => list.forEach((w) => toast(`Attention : « ${w.compte} » a déjà ${n2(w.montantFiche)} DHS dans la fiche de ${w.month}. L’intervention s’y ajoute : vérifiez qu’il n’y a pas de double comptage.`, 'err'));
+const warnToast = (toast, list = []) => list.forEach((w) => toast(`Attention : « ${w.compte} » a déjà ${mny(w.montantFiche)} ${CUR_LABEL} dans la fiche de ${w.month}. L’intervention s’y ajoute : vérifiez qu’il n’y a pas de double comptage.`, 'err'));
 const TruckSelect = ({ value, onChange, list, autoFocus }) => (
   <select value={value} onChange={(e) => onChange(e.target.value)} required autoFocus={autoFocus}><option value="">— Choisir —</option>
     {list.map((t) => <option key={t._id} value={t._id}>{t.immatriculation}{t.chauffeur ? ` · ${t.chauffeur}` : ''}</option>)}</select>
@@ -23,8 +23,8 @@ const TruckSelect = ({ value, onChange, list, autoFocus }) => (
 function InterventionForm({ trucks, edit, onClose, onSaved }) {
   const toast = useToast();
   const [f, setF] = useState(edit
-    ? { truck: edit.truck._id, date: edit.date, type: edit.type, categorie: edit.categorie, garage: edit.garage, kmCompteur: edit.kmCompteur, montant: edit.montant, description: edit.description }
-    : { truck: '', date: todayStr(), type: 'curative', categorie: 'vidange', garage: '', kmCompteur: 0, montant: 0, description: '' });
+    ? { truck: edit.truck._id, date: edit.date, type: edit.type, categorie: edit.categorie, garage: edit.garage, kmCompteur: edit.kmCompteur, montant: edit.montant, description: edit.description, mode: edit.mode || '' }
+    : { truck: '', date: todayStr(), type: 'curative', categorie: 'vidange', garage: '', kmCompteur: 0, montant: 0, description: '', mode: '' });
   const [hist, setHist] = useState(null); const [busy, setBusy] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const list = useMemo(() => { const l = [...trucks]; if (edit && !l.some((t) => t._id === edit.truck._id)) l.push(edit.truck); return l; }, [trucks, edit]);
@@ -48,6 +48,7 @@ function InterventionForm({ trucks, edit, onClose, onSaved }) {
           <label className="field"><span>Garage / prestataire</span><input value={f.garage} maxLength={80} onChange={(e) => set('garage', e.target.value)} /></label>
           <label className="field"><span>Km compteur</span><NumInput value={f.kmCompteur} onChange={(v) => set('kmCompteur', v)} suffix="km" aria-label="Km compteur" /></label>
           <label className="field"><span>Montant *</span><NumInput value={f.montant} onChange={(v) => set('montant', v)} suffix="DHS" aria-label="Montant" /></label>
+          <label className="field"><span>Paiement</span><select value={f.mode} onChange={(e) => set('mode', e.target.value)}><option value="">À régler plus tard / non précisé</option><option value="especes">Espèces (sortie de caisse)</option><option value="virement">Virement</option><option value="cheque">Chèque</option><option value="carte">Carte</option></select></label>
         </div>
         <label className="field"><span>Description</span><input value={f.description} maxLength={500} placeholder="ex. vidange + filtres à huile et à gazole" onChange={(e) => set('description', e.target.value)} /></label>
         <p className="muted small" style={{ margin: 0 }}>Le montant alimente automatiquement le compte {f.categorie === 'pneus' ? '« Pneumatiques »' : '« Maintenance & Réparations »'} du camion, au jour saisi. Le kilométrage met à jour les plans d’entretien de la même catégorie.</p>
@@ -55,7 +56,7 @@ function InterventionForm({ trucks, edit, onClose, onSaved }) {
           <div className="op-hist"><b><History size={15} /> Historique</b>
             {hist.map((h, i) => (
               <div key={i}><span>{fmtDateTime(h.at)} · {h.par}</span><em>{{ creation: 'Création', modification: 'Modification', suppression: 'Suppression', restauration: 'Restauration' }[h.action] || h.action}</em>
-                {h.action === 'modification' && h.avant && <small className="muted"> avant : {h.avant.date} · {CATEGORIES[h.avant.meta?.categorie] || ''} · {n2(h.avant.montant)} DHS</small>}</div>))}
+                {h.action === 'modification' && h.avant && <small className="muted"> avant : {h.avant.date} · {CATEGORIES[h.avant.meta?.categorie] || ''} · {mny(h.avant.montant)} {CUR_LABEL}</small>}</div>))}
           </div>)}
         <div className="modal-foot"><button type="button" className="btn" onClick={onClose}>Annuler</button><button className="btn primary" disabled={busy}><Save size={16} />{busy ? 'Enregistrement…' : 'Enregistrer'}</button></div>
       </form>
@@ -120,7 +121,7 @@ export default function Maintenance() {
   }, [f, page, toast]);
   useEffect(() => { const t = setTimeout(load, f.q ? 250 : 0); return () => clearTimeout(t); }, [load]); // eslint-disable-line
 
-  const del = async (o) => { if (!window.confirm(`Supprimer cette intervention (${CATEGORIES[o.categorie]}, ${n2(o.montant)} DHS) ? Elle reste récupérable depuis le journal des opérations.`)) return; try { await api(`/operations/${o.id}`, { method: 'DELETE' }); toast('Intervention supprimée'); load(); } catch (e) { toast(e.message, 'err'); } };
+  const del = async (o) => { if (!window.confirm(`Supprimer cette intervention (${CATEGORIES[o.categorie]}, ${mny(o.montant)} ${CUR_LABEL}) ? Elle reste récupérable depuis le journal des opérations.`)) return; try { await api(`/operations/${o.id}`, { method: 'DELETE' }); toast('Intervention supprimée'); load(); } catch (e) { toast(e.message, 'err'); } };
   const delPlan = async (p) => { if (!window.confirm(`Supprimer le plan « ${p.libelle} » (${p.truck.immatriculation}) ?`)) return; try { await api(`/entretien/plans/${p.id}`, { method: 'DELETE' }); toast('Plan supprimé'); load(); } catch (e) { toast(e.message, 'err'); } };
   const k = d?.kpis; const totalPages = d ? Math.max(1, Math.ceil(d.total / d.limit)) : 1;
   const maxCat = Math.max(1, ...(d?.parCategorie || []).map((c) => c.cout)); const maxTruck = Math.max(1, ...(d?.parCamion || []).map((c) => c.cout));
@@ -167,7 +168,7 @@ export default function Maintenance() {
               </section>
               {d.items.length === 0 && d.total === 0 ? <Empty icon={Wrench} title="Aucune intervention sur cette période">Enregistrez une intervention ou élargissez les dates.</Empty> : (
                 <div className="grid-3-2">
-                  <section className="card"><div className="card-head"><h3>Coût par mois (DHS)</h3></div>
+                  <section className="card"><div className="card-head"><h3>Coût par mois ({CUR_LABEL})</h3></div>
                     <ResponsiveContainer width="100%" height={250}>
                       <BarChart data={d.parMois.map((m) => ({ ...m, label: monthShort(m.mois) }))} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
                         <CartesianGrid stroke="var(--line)" vertical={false} /><XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={12} /><YAxis tickFormatter={compact} tickLine={false} axisLine={false} fontSize={12} />
@@ -176,10 +177,10 @@ export default function Maintenance() {
                   <section className="card"><div className="card-head"><h3>Camions les plus coûteux</h3></div>
                     <div className="rank-list">{d.parCamion.slice(0, 6).map((c) => (
                       <div key={c.truck._id} className="rank-row"><Link to={`/camion/${c.truck._id}`}><Plate>{c.truck.immatriculation}</Plate></Link>
-                        <div className="bar"><i style={{ width: `${(c.cout / maxTruck) * 100}%`, background: 'var(--neg)' }} /></div><b>{n0(c.cout)}</b></div>))}</div></section>
+                        <div className="bar"><i style={{ width: `${(c.cout / maxTruck) * 100}%`, background: 'var(--neg)' }} /></div><b>{mny0(c.cout)}</b></div>))}</div></section>
                   <section className="card"><div className="card-head"><h3>Par catégorie</h3></div>
                     <div className="rank-list">{d.parCategorie.map((c) => (
-                      <div key={c.categorie} className="rank-row"><span>{CATEGORIES[c.categorie] || c.categorie}</span><div className="bar"><i style={{ width: `${(c.cout / maxCat) * 100}%`, background: 'var(--brand)' }} /></div><b>{n0(c.cout)}</b></div>))}</div></section>
+                      <div key={c.categorie} className="rank-row"><span>{CATEGORIES[c.categorie] || c.categorie}</span><div className="bar"><i style={{ width: `${(c.cout / maxCat) * 100}%`, background: 'var(--brand)' }} /></div><b>{mny0(c.cout)}</b></div>))}</div></section>
                 </div>
               )}
             </>
@@ -192,8 +193,9 @@ export default function Maintenance() {
                 <tbody>{d.items.map((o) => (
                   <tr key={o.id}><td>{fmtDay(o.date)}</td><td><Link to={`/camion/${o.truck._id}`}><Plate>{o.truck.immatriculation || '—'}</Plate></Link></td>
                     <td><span className={`pill ${o.type === 'preventive' ? 'pos' : 'warn'}`}>{TYPE[o.type]}</span></td><td>{CATEGORIES[o.categorie] || o.categorie}</td><td className="wrap">{o.garage || <span className="muted">—</span>}</td>
-                    <td className="r">{o.kmCompteur ? n0(o.kmCompteur) : ''}</td><td className="r">{n2(o.montant)}</td><td className="wrap muted">{o.description}</td>
-                    {canEdit && <td><div className="act"><button className="icon-btn" title="Modifier / historique" aria-label="Modifier" onClick={() => setForm({ edit: o })}><Pencil size={16} /></button>
+                    <td className="r">{o.kmCompteur ? n0(o.kmCompteur) : ''}</td><td className="r">{mny(o.montant)}</td><td className="wrap muted">{o.description}</td>
+                    {canEdit && o.depense && <td><span className="pill" title="Saisie depuis la page Dépenses : modifiez-la là-bas">Dépenses</span></td>}
+                    {canEdit && !o.depense && <td><div className="act"><button className="icon-btn" title="Modifier / historique" aria-label="Modifier" onClick={() => setForm({ edit: o })}><Pencil size={16} /></button>
                       <button className="icon-btn" title="Supprimer" aria-label="Supprimer" onClick={() => del(o)}><Trash2 size={16} /></button></div></td>}</tr>))}</tbody>
               </table></div>
               {totalPages > 1 && <div className="opsbox" style={{ marginTop: 12 }}><span className="muted">Page {page} / {totalPages}</span><div className="btns"><button className="btn sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Précédente</button><button className="btn sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Suivante</button></div></div>}

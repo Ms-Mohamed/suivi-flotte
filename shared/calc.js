@@ -80,4 +80,6 @@ export function calcEntry(entry = {}, settings = {}) {
 export const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const prevMonth = (m) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 2, 1)); return d.toISOString().slice(0, 7); };
 export const addMonths = (m, n) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1 + n, 1)).toISOString().slice(0, 7); };
-export const currentMonth = () => new Date().toISOString().slice(0, 7);
+/** Date du jour AAAA-MM-JJ dans le fuseau local (TZ du serveur, navigateur côté client) — pas en UTC : à 00h30 au Maroc, c'est déjà le lendemain. */
+export const localDate = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+export const currentMonth = () => localDate().slice(0, 7);

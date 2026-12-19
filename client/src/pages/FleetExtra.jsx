@@ -3,7 +3,7 @@ import { Paperclip, Download, XCircle, ArrowDownUp } from 'lucide-react';
 import { api, download, upload } from '../api.js';
 import { Kpi, MonthPicker, Spinner, useToast } from '../components.jsx';
 import { CrudPage, FormModal, Pill, initialFrom, payloadFrom } from '../crud.jsx';
-import { n2, fmtDate, todayStr } from '../format.js';
+import { n2, fmtDate, todayStr, mny } from '../format.js';
 import { ReportPage, neg } from './common.jsx';
 
 const DOC_TYPES = [['carte_grise', 'Carte grise'], ['assurance', 'Assurance'], ['vignette', 'Vignette'], ['visite_technique', 'Visite technique'], ['carte_autorisation', "Carte d'autorisation"], ['permis', 'Permis / agrément'], ['autre', 'Autre']];
@@ -103,22 +103,22 @@ export function Locations() {
   return <CrudPage title="Locations de camions" subtitle="Camions loués à des clients (au jour, à l'heure ou forfait) — les locations terminées alimentent le résultat du camion" endpoint="/locations" addLabel="Nouvelle location" dateFilter rowLock={(r) => !!r.facture}
     defaults={{ mode: 'jour', statut: 'planifiee', tva: 20, dateDebut: todayStr() }}
     filters={[{ key: 'client', label: 'Client', type: 'ref', ref: 'clients' }, { key: 'truck', label: 'Camion', type: 'ref', ref: 'trucks' }, { key: 'statut', label: 'Statut', options: Object.entries(LOC_ST).map(([v, [l]]) => [v, l]) }]}
-    kpis={(d) => [{ label: 'Locations', value: d.kpis?.nb ?? 0 }, { label: 'Jours', value: n2(d.kpis?.jours) }, { label: 'Heures', value: n2(d.kpis?.heures) }, { label: 'Total HT', value: n2(d.kpis?.ht) }, { label: 'À facturer', value: d.kpis?.nonFacturees ?? 0, tone: d.kpis?.nonFacturees ? 'neg' : '' }]}
+    kpis={(d) => [{ label: 'Locations', value: d.kpis?.nb ?? 0 }, { label: 'Jours', value: n2(d.kpis?.jours) }, { label: 'Heures', value: n2(d.kpis?.heures) }, { label: 'Total HT', value: mny(d.kpis?.ht) }, { label: 'À facturer', value: d.kpis?.nonFacturees ?? 0, tone: d.kpis?.nonFacturees ? 'neg' : '' }]}
     fields={[{ key: 'client', label: 'Client', type: 'ref', ref: 'clients', required: true }, { key: 'truck', label: 'Camion', type: 'ref', ref: 'trucks', required: true }, { key: 'chauffeur', label: 'Chauffeur', type: 'ref', ref: 'chauffeurs', empty: '— Aucun —' }, { key: 'statut', label: 'Statut', type: 'select', options: Object.entries(LOC_ST).map(([v, [l]]) => [v, l]) },
       { key: 'dateDebut', label: 'Début', type: 'date', required: true }, { key: 'dateFin', label: 'Fin', type: 'date' }, { key: 'heureDebut', label: 'Heure de début', type: 'time' }, { key: 'heureFin', label: 'Heure de fin', type: 'time' },
       { key: 'mode', label: 'Tarification', type: 'select', options: [['jour', 'Au jour'], ['heure', "À l'heure"], ['forfait', 'Forfait']] }, { key: 'prix', label: 'Prix (HT) par jour / heure / forfait', type: 'money' },
       { key: 'nbJours', label: 'Nombre de jours', type: 'number', hint: 'Vide = calculé depuis les dates' }, { key: 'heures', label: "Nombre d'heures", type: 'number', hint: 'Au jour : 8 h par jour si vide' }, { key: 'tva', label: 'TVA', type: 'number', suffix: '%' }, { key: 'observation', label: 'Observation', type: 'textarea' }]}
     columns={[{ label: 'Réf.', render: (r) => <strong>{r.ref}</strong> }, { label: 'Client', render: (r) => r.client?.nom }, { label: 'Camion', render: (r) => r.truck?.immatriculation }, { label: 'Période', render: (r) => `${fmtDate(r.dateDebut)} → ${fmtDate(r.dateFin)}` },
-      { label: 'Durée', align: 'r', render: (r) => `${n2(r.nbJours)} j · ${n2(r.heures)} h` }, { label: 'Total HT', align: 'r', render: (r) => n2(r.totalHT) }, { label: 'Statut', render: (r) => <Pill tone={LOC_ST[r.statut]?.[1]}>{LOC_ST[r.statut]?.[0]}</Pill> }, { label: 'Facture', render: (r) => (r.facture ? <Pill tone="pos">{r.facture.numero || 'Brouillon'}</Pill> : '—') }]}
+      { label: 'Durée', align: 'r', render: (r) => `${n2(r.nbJours)} j · ${n2(r.heures)} h` }, { label: 'Total HT', align: 'r', render: (r) => mny(r.totalHT) }, { label: 'Statut', render: (r) => <Pill tone={LOC_ST[r.statut]?.[1]}>{LOC_ST[r.statut]?.[0]}</Pill> }, { label: 'Facture', render: (r) => (r.facture ? <Pill tone="pos">{r.facture.numero || 'Brouillon'}</Pill> : '—') }]}
     emptyTitle="Aucune location" />;
 }
 
 export function RapportHeures() {
   return <ReportPage title="Rapport des heures de location" subtitle="Heures, jours et montants de location par camion, chauffeur ou client" endpoint="/rapport-heures" dateFrom
     filters={[{ key: 'groupBy', label: 'Regrouper par', default: 'camion', noAll: true, options: [['camion', 'Camion'], ['chauffeur', 'Chauffeur'], ['client', 'Client']] }]}
-    kpis={(d) => [{ label: 'Locations', value: d.totaux?.locations ?? 0 }, { label: 'Jours', value: n2(d.totaux?.jours) }, { label: 'Heures', value: n2(d.totaux?.heures) }, { label: 'Montant HT', value: n2(d.totaux?.montantHT) }]}
-    columns={[{ label: 'Nom', render: (r) => <strong>{r.nom}</strong> }, { label: 'Locations', align: 'r', render: (r) => r.locations }, { label: 'Jours', align: 'r', render: (r) => n2(r.jours) }, { label: 'Heures', align: 'r', render: (r) => n2(r.heures) }, { label: 'Montant HT', align: 'r', render: (r) => n2(r.montantHT) }, { label: 'Montant TTC', align: 'r', render: (r) => n2(r.montantTTC) }]}
-    totalRow={(d) => ['Total', d.totaux.locations, n2(d.totaux.jours), n2(d.totaux.heures), n2(d.totaux.montantHT), '']} />;
+    kpis={(d) => [{ label: 'Locations', value: d.totaux?.locations ?? 0 }, { label: 'Jours', value: n2(d.totaux?.jours) }, { label: 'Heures', value: n2(d.totaux?.heures) }, { label: 'Montant HT', value: mny(d.totaux?.montantHT) }]}
+    columns={[{ label: 'Nom', render: (r) => <strong>{r.nom}</strong> }, { label: 'Locations', align: 'r', render: (r) => r.locations }, { label: 'Jours', align: 'r', render: (r) => n2(r.jours) }, { label: 'Heures', align: 'r', render: (r) => n2(r.heures) }, { label: 'Montant HT', align: 'r', render: (r) => mny(r.montantHT) }, { label: 'Montant TTC', align: 'r', render: (r) => mny(r.montantTTC) }]}
+    totalRow={(d) => ['Total', d.totaux.locations, n2(d.totaux.jours), n2(d.totaux.heures), mny(d.totaux.montantHT), '']} />;
 }
 
 /* ============ Pannes ============ */
@@ -127,12 +127,12 @@ const PST = { ouverte: ['Ouverte', 'neg'], en_cours: ['En cours', 'warn'], resol
 export function Pannes() {
   return <CrudPage title="Pannes & incidents" subtitle="Une panne qui immobilise le camion le rend indisponible jusqu'à sa résolution" endpoint="/pannes" addLabel="Déclarer une panne" dateFilter defaults={{ date: todayStr(), gravite: 'mineure', statut: 'ouverte' }}
     filters={[{ key: 'truck', label: 'Camion', type: 'ref', ref: 'trucks' }, { key: 'statut', label: 'Statut', options: Object.entries(PST).map(([v, [l]]) => [v, l]) }, { key: 'gravite', label: 'Gravité', options: Object.entries(GRAV).map(([v, [l]]) => [v, l]) }]}
-    kpis={(d) => [{ label: 'Pannes', value: d.kpis?.total ?? 0 }, { label: 'Ouvertes', value: d.kpis?.ouvertes ?? 0, tone: d.kpis?.ouvertes ? 'neg' : '' }, { label: 'Camions immobilisés', value: d.kpis?.immobilises ?? 0, tone: d.kpis?.immobilises ? 'neg' : '' }, { label: 'Coût des réparations', value: n2(d.kpis?.cout) }]}
+    kpis={(d) => [{ label: 'Pannes', value: d.kpis?.total ?? 0 }, { label: 'Ouvertes', value: d.kpis?.ouvertes ?? 0, tone: d.kpis?.ouvertes ? 'neg' : '' }, { label: 'Camions immobilisés', value: d.kpis?.immobilises ?? 0, tone: d.kpis?.immobilises ? 'neg' : '' }, { label: 'Coût des réparations', value: mny(d.kpis?.cout) }]}
     fields={[{ key: 'truck', label: 'Camion', type: 'ref', ref: 'trucks', required: true }, { key: 'date', label: 'Date', type: 'date', required: true }, { key: 'description', label: 'Description de la panne', required: true, span: 2 }, { key: 'gravite', label: 'Gravité', type: 'select', options: Object.entries(GRAV).map(([v, [l]]) => [v, l]) },
       { key: 'statut', label: 'Statut', type: 'select', options: Object.entries(PST).map(([v, [l]]) => [v, l]) }, { key: 'immobilise', label: 'Immobilisation', type: 'check', checkLabel: 'Le camion est immobilisé', show: (f) => f.statut !== 'resolue' }, { key: 'dateResolution', label: 'Date de résolution', type: 'date', show: (f) => f.statut === 'resolue', hint: "Vide = aujourd'hui" },
       { key: 'cout', label: 'Coût de réparation', type: 'money' }, { key: 'chauffeur', label: 'Chauffeur' }, { key: 'lieu', label: 'Lieu' }, { key: 'observation', label: 'Observation', type: 'textarea' }]}
     columns={[{ label: 'Réf.', render: (r) => <strong>{r.ref}</strong> }, { label: 'Date', render: (r) => fmtDate(r.date) }, { label: 'Camion', render: (r) => r.truck?.immatriculation }, { label: 'Description', render: (r) => r.description }, { label: 'Gravité', render: (r) => <Pill tone={GRAV[r.gravite][1]}>{GRAV[r.gravite][0]}</Pill> },
-      { label: 'Statut', render: (r) => <span><Pill tone={PST[r.statut][1]}>{PST[r.statut][0]}</Pill>{r.immobilise && r.statut !== 'resolue' && <Pill tone="neg">Immobilisé</Pill>}</span> }, { label: 'Durée', align: 'r', render: (r) => `${r.dureeJours} j` }, { label: 'Coût', align: 'r', render: (r) => n2(r.cout) }]}
+      { label: 'Statut', render: (r) => <span><Pill tone={PST[r.statut][1]}>{PST[r.statut][0]}</Pill>{r.immobilise && r.statut !== 'resolue' && <Pill tone="neg">Immobilisé</Pill>}</span> }, { label: 'Durée', align: 'r', render: (r) => `${r.dureeJours} j` }, { label: 'Coût', align: 'r', render: (r) => mny(r.cout) }]}
     emptyTitle="Aucune panne" />;
 }
 
@@ -145,10 +145,10 @@ export function Pieces() {
     <>
       <CrudPage title="Pièces & stock" subtitle="Pièces détachées, stock en temps réel et seuils d'alerte" endpoint="/pieces" addLabel="Nouvelle pièce" defaults={{ unite: 'u' }} searchPlaceholder="Référence, désignation…"
         filters={[{ key: 'alerte', label: 'Stock', options: [['1', 'Sous le seuil']] }]}
-        kpis={(d) => [{ label: 'Références', value: d.kpis?.nb ?? 0 }, { label: 'Sous le seuil', value: d.kpis?.alertes ?? 0, tone: d.kpis?.alertes ? 'neg' : '' }, { label: 'Valeur du stock', value: n2(d.kpis?.valeur) }]}
+        kpis={(d) => [{ label: 'Références', value: d.kpis?.nb ?? 0 }, { label: 'Sous le seuil', value: d.kpis?.alertes ?? 0, tone: d.kpis?.alertes ? 'neg' : '' }, { label: 'Valeur du stock', value: mny(d.kpis?.valeur) }]}
         fields={[{ key: 'reference', label: 'Référence' }, { key: 'designation', label: 'Désignation', required: true }, { key: 'categorie', label: 'Catégorie' }, { key: 'unite', label: 'Unité' }, { key: 'seuil', label: "Seuil d'alerte", type: 'number' }, { key: 'prixUnitaire', label: 'Prix unitaire', type: 'money' }, { key: 'emplacement', label: 'Emplacement' }, { key: 'actif', label: 'Actif', type: 'check', checkLabel: 'Active' }]}
         columns={[{ label: 'Réf.', render: (r) => r.reference || '—' }, { label: 'Désignation', render: (r) => <strong>{r.designation}</strong> }, { label: 'Catégorie', render: (r) => r.categorie || '—' }, { label: 'Stock', align: 'r', render: (r) => <span className={r.alerte ? 'neg' : ''}><b>{n2(r.stock)}</b> {r.unite}</span> },
-          { label: 'Seuil', align: 'r', render: (r) => (r.seuil ? n2(r.seuil) : '—') }, { label: 'Valeur', align: 'r', render: (r) => n2(r.valeur) }, { label: '', render: (r) => (r.alerte ? <Pill tone="neg">Réapprovisionner</Pill> : null) }]}
+          { label: 'Seuil', align: 'r', render: (r) => (r.seuil ? n2(r.seuil) : '—') }, { label: 'Valeur', align: 'r', render: (r) => mny(r.valeur) }, { label: '', render: (r) => (r.alerte ? <Pill tone="neg">Réapprovisionner</Pill> : null) }]}
         rowActions={(r, { reload }) => <button className="icon-btn" title="Mouvement de stock" aria-label="Mouvement de stock" onClick={() => setMvt({ r, reload })}><ArrowDownUp size={16} /></button>} emptyTitle="Aucune pièce" />
       {mvt && <FormModal title={`Mouvement — ${mvt.r.designation}`} fields={MVT_FIELDS} initial={initialFrom(MVT_FIELDS, { piece: mvt.r._id, date: todayStr(), type: 'entree', prixUnitaire: mvt.r.prixUnitaire })} onClose={() => setMvt(null)}
         onSubmit={async (v) => { await api('/mouvements-pieces', { method: 'POST', body: payloadFrom(MVT_FIELDS, v) }); toast('Mouvement enregistré'); mvt.reload(); setMvt(null); }} />}
@@ -160,6 +160,6 @@ export function MouvementsPieces() {
   return <CrudPage title="Mouvements de stock" subtitle="Entrées et sorties de pièces — la sortie est refusée si le stock est insuffisant" endpoint="/mouvements-pieces" addLabel="Nouveau mouvement" dateFilter defaults={{ date: todayStr(), type: 'entree' }} fields={MVT_FIELDS}
     filters={[{ key: 'piece', label: 'Pièce', type: 'ref', ref: 'pieces' }, { key: 'type', label: 'Type', options: [['entree', 'Entrées'], ['sortie', 'Sorties']] }, { key: 'truck', label: 'Camion', type: 'ref', ref: 'trucks' }]}
     columns={[{ label: 'Date', render: (r) => fmtDate(r.date) }, { label: 'Pièce', render: (r) => <strong>{r.piece?.designation}</strong> }, { label: 'Type', render: (r) => <Pill tone={r.type === 'entree' ? 'pos' : 'warn'}>{r.type === 'entree' ? 'Entrée' : 'Sortie'}</Pill> }, { label: 'Quantité', align: 'r', render: (r) => n2(r.qte) },
-      { label: 'Prix unitaire', align: 'r', render: (r) => n2(r.prixUnitaire) }, { label: 'Camion', render: (r) => r.truck?.immatriculation || '—' }, { label: 'Observation', render: (r) => r.observation || '—' }]}
+      { label: 'Prix unitaire', align: 'r', render: (r) => mny(r.prixUnitaire) }, { label: 'Camion', render: (r) => r.truck?.immatriculation || '—' }, { label: 'Observation', render: (r) => r.observation || '—' }]}
     emptyTitle="Aucun mouvement" />;
 }

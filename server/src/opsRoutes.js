@@ -2,9 +2,11 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Truck, Entry, Operation, getSettings } from './models.js';
 import { requireRole } from './auth.js';
-import { PLAN, calcEntry, num, r2, addMonths, montantBase, isOpsMonth, OPS_CODES } from '../../shared/calc.js';
+import { PLAN, calcEntry, num, r2, addMonths, montantBase, isOpsMonth, OPS_CODES, localDate } from '../../shared/calc.js';
 import { opsIndex, validDate, addDays, mondayOf, isoWeek } from './ops.js';
 import { operationsWorkbook } from './exporter.js';
+import { missionLinkedTo, refreshLinkedCosts } from './biz/dossiers.js';
+import { syncEntretienCaisse, resyncAchat } from './biz/links.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const plain = (d) => (d?.toObject ? d.toObject({ minimize: false }) : d);
@@ -115,6 +117,7 @@ export function mountOps(r) {
     Object.assign(o, { truck: oid(b.truck), date: b.date, month: b.date.slice(0, 7), code: b.code, montant: b.montant, km: b.km, voyage: b.voyage, note: b.note });
     o.historique.push({ at: new Date(), par: who(req), action: 'modification', avant });
     await o.save();
+    await refreshLinkedCosts(o._id);
     res.json({ ...opView(plain(o), await truckMap([String(o.truck)])), avertissements: await sheetWarnings(o.truck, o.month, [o.code]) });
   }));
 
@@ -122,13 +125,18 @@ export function mountOps(r) {
     const o = await Operation.findById(req.params.id);
     if (!o) return res.status(404).json({ error: 'Opération introuvable' });
     if (o.meta?.missionId || o.meta?.locationId) return res.status(409).json({ error: 'Cette ligne vient d\u2019une mission ou d\u2019une location : supprimez-la depuis cette page' });
+    if (o.meta?.transfert?.id) return res.status(409).json({ error: 'Ce plein est transf\u00e9r\u00e9 \u00e0 la paie du chauffeur : retirez le transfert depuis la page Gasoil avant de le supprimer' });
+    const linked = await missionLinkedTo(o._id);
+    if (linked) return res.status(409).json({ error: `Cette d\u00e9pense est rattach\u00e9e au dossier ${linked.ref} : retirez-la de ses co\u00fbts avant de la supprimer` });
     if (!o.supprime) { o.supprime = true; o.historique.push({ at: new Date(), par: who(req), action: 'suppression', avant: snap(o) }); await o.save(); }
+    await syncEntretienCaisse(o); await resyncAchat(o.meta?.achatId);
     res.json({ ok: true });
   }));
   r.post('/operations/:id/restaurer', canWrite, checkId, wrap(async (req, res) => {
     const o = await Operation.findById(req.params.id);
     if (!o) return res.status(404).json({ error: 'Opération introuvable' });
     if (o.supprime) { o.supprime = false; o.historique.push({ at: new Date(), par: who(req), action: 'restauration' }); await o.save(); }
+    await syncEntretienCaisse(o); await resyncAchat(o.meta?.achatId);
     res.json({ ok: true });
   }));
 
@@ -136,12 +144,20 @@ export function mountOps(r) {
   // net = recettes − dépenses des opérations ; F = charges fixes + amortissements du mois répartis au jour le jour ;
   // netComplet = net − F (résultat avant impôt de la semaine).
   r.get('/reports/semaines', wrap(async (req, res) => {
-    const date = req.query.date || new Date().toISOString().slice(0, 10);
+    const date = req.query.date || localDate();
     if (!validDate(date)) return res.status(400).json({ error: 'Date invalide (AAAA-MM-JJ)' });
     const nb = Math.min(26, Math.max(1, parseInt(req.query.nb, 10) || 8));
-    const monday = mondayOf(date);
-    const starts = Array.from({ length: nb }, (_, i) => addDays(monday, -7 * (nb - 1 - i)));
-    const last = addDays(monday, 6);
+    const unit = req.query.unit === 'mois' ? 'mois' : 'semaine';   // période : semaine (lundi → dimanche) ou mois civil
+    const dim = (m) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
+    let starts; let ends; let periodOf;
+    if (unit === 'mois') {
+      const ms = Array.from({ length: nb }, (_, i) => addMonths(date.slice(0, 7), -(nb - 1 - i)));
+      starts = ms.map((m) => `${m}-01`); ends = ms.map((m) => `${m}-${String(dim(m)).padStart(2, '0')}`); periodOf = (d) => `${d.slice(0, 7)}-01`;
+    } else {
+      const monday = mondayOf(date);
+      starts = Array.from({ length: nb }, (_, i) => addDays(monday, -7 * (nb - 1 - i))); ends = starts.map((x) => addDays(x, 6)); periodOf = mondayOf;
+    }
+    const last = ends[nb - 1];
     const settings = plain(await getSettings());
     const docs = await Operation.find({ supprime: { $ne: true }, date: { $gte: starts[0], $lte: last } }).lean();
     const trucksAll = (await Truck.find({}).sort({ immatriculation: 1 }).lean()).map((t) => ({ ...t, _id: String(t._id) }));
@@ -151,20 +167,24 @@ export function mountOps(r) {
       const c = calcEntry({ ...e, month: e.month }, settings);
       fixes.set(`${e.month}|${e.truck}`, r2(c.sousTotaux.fixes + c.sousTotaux.amortissements));
     }
-    const dim = (m) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
     const cell = () => ({ A: 0, B: 0, F: 0, km: 0, n: 0, manque: false });
     const grid = new Map(); const fleet = new Map(starts.map((s) => [s, cell()]));
     const bump = (k, wk, fn) => { const c = grid.get(k) || cell(); fn(c); fn(fleet.get(wk), true); grid.set(k, c); };
     for (const o of docs) {
-      const wk = mondayOf(o.date); if (!fleet.has(wk)) continue;
+      const wk = periodOf(o.date); if (!fleet.has(wk)) continue;
       bump(`${o.truck}|${wk}`, wk, (c) => { if (LABELS[o.code]?.type === 'produit') c.A += o.montant; else c.B += o.montant; c.km += o.km || 0; c.n += 1; });
     }
     for (const t of trucksAll) {
       for (const wk of starts) {
         let F = 0, manque = false;
-        for (let i = 0; i < 7; i++) {
-          const day = addDays(wk, i), m = day.slice(0, 7), v = fixes.get(`${m}|${t._id}`);
-          if (v == null) manque = true; else F += v / dim(m);
+        if (unit === 'mois') {
+          const v = fixes.get(`${wk.slice(0, 7)}|${t._id}`);
+          if (v == null) manque = true; else F = v;
+        } else {
+          for (let i = 0; i < 7; i++) {
+            const day = addDays(wk, i), m = day.slice(0, 7), v = fixes.get(`${m}|${t._id}`);
+            if (v == null) manque = true; else F += v / dim(m);
+          }
         }
         if (F > 0) bump(`${t._id}|${wk}`, wk, (c, isFleet) => { c.F += F; if (manque && !isFleet) c.manque = true; });
         else if (manque && grid.has(`${t._id}|${wk}`)) grid.get(`${t._id}|${wk}`).manque = true;
@@ -174,8 +194,8 @@ export function mountOps(r) {
     const rows = trucksAll.map((t) => ({ truck: t, cells: starts.map((s) => (grid.has(`${t._id}|${s}`) ? fin(grid.get(`${t._id}|${s}`)) : null)) }))
       .filter((x) => x.truck.actif || x.cells.some(Boolean));
     res.json({
-      semaine: { debut: monday, fin: last, ...isoWeek(monday) }, starts, rows,
-      flotte: starts.map((s) => ({ debut: s, ...isoWeek(s), ...fin(fleet.get(s)) })),
+      unit, semaine: { debut: starts[nb - 1], fin: last, ...(unit === 'mois' ? { mois: starts[nb - 1].slice(0, 7) } : isoWeek(starts[nb - 1])) }, starts, ends, rows,
+      flotte: starts.map((s) => ({ debut: s, ...(unit === 'mois' ? { mois: s.slice(0, 7) } : isoWeek(s)), ...fin(fleet.get(s)) })),
       courante: rows.map((x) => ({ truck: x.truck, ...(x.cells[nb - 1] || { A: 0, B: 0, F: 0, net: 0, netComplet: 0, km: 0, n: 0, fixesManquantes: false }) })),
     });
   }));

@@ -39,6 +39,7 @@ function scanPng(seed) {
 }
 
 export async function seedBiz() {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED !== '1') throw new Error('seedBiz efface les données métier : refusé en production (ALLOW_SEED=1 pour forcer)');
   for (const M of Object.values(BIZ_MODELS)) await M.deleteMany({});
   await Operation.deleteMany({ 'meta.missionId': { $exists: true } }); await Operation.deleteMany({ 'meta.locationId': { $exists: true } });
   const trucks = await Truck.find({}).sort({ immatriculation: 1 });

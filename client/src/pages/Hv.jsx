@@ -4,7 +4,7 @@ import { Paperclip, Download, Trash2, Receipt, Plus } from 'lucide-react';
 import { api, download, upload } from '../api.js';
 import { Modal, NumInput, useToast } from '../components.jsx';
 import { CrudPage, Pill } from '../crud.jsx';
-import { n2, fmtDate, L } from '../format.js';
+import { n2, fmtDate, L, todayStr } from '../format.js';
 import { neg } from './common.jsx';
 import { ACCEPT_DOCS, DocStatusPill, SubTabs, pickFile, tooBig } from './shared.jsx';
 import { AdminDocuments } from './AdminDocs.jsx';
@@ -114,7 +114,7 @@ function Carriers() {
 }
 /** Statut d'échéance calculé côté client (même seuils que le serveur : 7 / 15 / 30 jours). */
 function expiry(date) {
-  const jours = Math.round((new Date(date) - new Date(new Date().toISOString().slice(0, 10))) / 86400000);
+  const jours = Math.round((new Date(date) - new Date(todayStr())) / 86400000);
   return { jours, statut: jours < 0 ? 'expire' : jours <= 7 ? 'j7' : jours <= 15 ? 'j15' : jours <= 30 ? 'j30' : 'valide' };
 }
 

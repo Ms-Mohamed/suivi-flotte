@@ -92,6 +92,8 @@ export function mountAdmin(r) {
   }));
   const importHandler = (dryRun) => wrap(async (req, res) => {
     if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Fichier manquant' });
+    // Écraser des saisies existantes est réservé à l'administrateur ; la saisie peut importer sans écraser.
+    if (req.query.ecraser === '1' && req.user.role !== 'admin') return res.status(403).json({ error: "Seul un administrateur peut écraser les saisies existantes" });
     const rows = await parseWorkbook(req.body);
     const settings = plain(await getSettings());
     res.json(await runImport(rows, { creerCamions: req.query.creerCamions === '1', ecraser: req.query.ecraser === '1', settings, dryRun }));

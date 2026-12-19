@@ -1,3 +1,4 @@
+import { demoDriver } from './demoDriver.js';
 const KEY = 'sf_token';
 export const getToken = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 export const setToken = (t) => { try { t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY); } catch { /* ignore */ } };
@@ -12,6 +13,7 @@ export const DEMO = import.meta.env.VITE_DEMO === '1';
 let snapP;
 const snapshot = () => (snapP ||= import('./demoSnapshot.json').then((m) => m.default));
 async function demoGet(path) {
+  const drv = demoDriver(path); if (drv) return drv;
   const snap = await snapshot();
   if (path in snap) return snap[path];
   const base = path.split('?')[0];
@@ -23,7 +25,7 @@ async function demoGet(path) {
   return {};
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body } = {}, confirmed = false) {
   if (DEMO) {
     if (method === 'GET') return demoGet(path);
     if (path === '/auth/password') throw new Error('Désactivé en mode démo');
@@ -31,11 +33,16 @@ export async function api(path, { method = 'GET', body } = {}) {
   }
   const res = await fetch(`/api${path}`, {
     method,
-    headers: { 'Content-Type': 'application/json', ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}), ...(confirmed ? { 'X-Confirm-Caisse': '1' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && getToken()) onUnauthorized();
+  // Sortie de caisse qui ferait passer le solde en négatif : le serveur demande une confirmation explicite.
+  if (res.status === 409 && data.confirm === 'caisse' && !confirmed) {
+    if (window.confirm(`⚠ ${data.error}`)) return api(path, { method, body }, true);
+    throw new Error('Opération annulée : la caisse ne passera pas en négatif');
+  }
   if (!res.ok) throw new Error(data.error || `Erreur ${res.status}`);
   return data;
 }

@@ -41,7 +41,8 @@ export function createApp() {
     if (err?.name === 'CastError') return res.status(400).json({ error: 'Valeur invalide' });
     if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'Fichier trop volumineux' });
     if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'JSON invalide' });
-    if (err?.status && err.status < 500) return res.status(err.status).json({ error: err.message });
+    // confirm : l'action est possible mais doit être confirmée par l'utilisateur (ex. caisse qui passe en négatif).
+    if (err?.status && err.status < 500) return res.status(err.status).json({ error: err.message, ...(err.confirm ? { confirm: err.confirm } : {}) });
     console.error(err);
     res.status(500).json({ error: 'Erreur interne du serveur' });
   });

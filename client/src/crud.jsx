@@ -3,7 +3,7 @@ import { Plus, Pencil, Trash2, Inbox, Search } from 'lucide-react';
 import { api } from './api.js';
 import { useApp } from './App.jsx';
 import { Modal, Empty, Spinner, Kpi, NumInput, useToast } from './components.jsx';
-import { n0, n2, fmtDate } from './format.js';
+import { n0, n2, fmtDate, mny } from './format.js';
 
 /* ---------- Pastille de statut ---------- */
 export const TONES = { pos: 'pos', neg: 'neg', warn: 'warn', info: 'info', '': '' };
@@ -51,7 +51,7 @@ export const REFS = {
 /* ---------- Champ de formulaire générique ---------- */
 export function FieldInput({ f, value, onChange, form }) {
   const common = { 'aria-label': f.label };
-  if (f.type === 'select') return <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...common}>{f.allowEmpty && <option value="">{f.empty || '—'}</option>}{f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
+  if (f.type === 'select') return <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...common}>{f.allowEmpty && <option value="">{f.empty || '—'}</option>}{(typeof f.options === 'function' ? f.options(form) : f.options).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
   if (f.type === 'ref') { const r = typeof f.ref === 'string' ? REFS[f.ref] : f.ref; return <RefSelect url={typeof r.url === 'function' ? r.url(form) : r.url} label={r.label} value={value} onChange={onChange} empty={f.empty} />; }
   if (f.type === 'number' || f.type === 'money') return <NumInput value={Number(value) || 0} onChange={onChange} suffix={f.suffix || (f.type === 'money' ? 'DHS' : undefined)} aria-label={f.label} />;
   if (f.type === 'custom') return f.render(value, onChange, form);
@@ -97,7 +97,7 @@ export const initialFrom = (fields, defaults, row) => {
   for (const f of fields) o[f.key] = f.type === 'check' ? true : f.type === 'custom' ? (f.default ?? []) : f.type === 'number' || f.type === 'money' ? 0 : f.type === 'ref' ? '' : f.default ?? '';
   Object.assign(o, defaults);
   // fromRow : conversion propre au champ (ex. trajets dont camion / chauffeur arrivent peuplés et repartent en identifiants)
-  if (row) for (const f of fields) { if (f.noPayload) continue; const v = row[f.key]; o[f.key] = f.fromRow ? f.fromRow(v) : f.type === 'ref' ? idOf(v) : v ?? o[f.key]; }
+  if (row) for (const f of fields) { if (f.noPayload) continue; const v = row[f.key]; o[f.key] = f.fromRow ? f.fromRow(v, row) :f.type === 'ref' ? idOf(v) : v ?? o[f.key]; }
   return o;
 };
 export const payloadFrom = (fields, form) => {
@@ -184,8 +184,8 @@ export function CrudPage({
 }
 
 /* ---------- Petits utilitaires d'affichage ---------- */
-export const money2 = (v) => n2(v);
-export const Money = ({ v, tone }) => <span className={tone}>{n2(v)}</span>;
+export const money2 = (v) => mny(v);
+export const Money = ({ v, tone }) => <span className={tone}>{mny(v)}</span>;
 export const D = ({ v }) => <>{fmtDate(v)}</>;
 export const Tabs = ({ value, onChange, items }) => (
   <div className="seg" role="tablist">{items.map(([id, label]) => <button key={id} className={value === id ? 'on' : ''} onClick={() => onChange(id)}>{label}</button>)}</div>

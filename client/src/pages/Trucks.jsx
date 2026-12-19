@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { PLAN, CODES_ANNUELS, currentMonth } from '../../../shared/calc.js';
 import { useApp } from '../App.jsx';
 import { Modal, MonthPicker, NumInput, Plate, Empty, Spinner, useToast } from '../components.jsx';
-import { dhs, n2, tone, monthLong } from '../format.js';
+import { dhs, n2, tone, monthLong, mny, CUR_LABEL } from '../format.js';
 
 export default function Trucks() {
   const [trucks, setTrucks] = useState(null);
@@ -85,7 +85,8 @@ function TruckForm({ truck, onClose, onSaved }) {
   const setDC = (bucket, code, v) => setF((x) => ({ ...x, defauts: { ...x.defauts, [bucket]: { ...x.defauts[bucket], [code]: v } } }));
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
-    try { await api(edit ? `/trucks/${truck._id}` : '/trucks', { method: edit ? 'PUT' : 'POST', body: f }); toast(edit ? 'Camion modifié' : 'Camion ajouté'); onSaved(); }
+    const { chauffeur: _driverFromHR, ...body } = f;   // le chauffeur vient de RH, il n'est pas renvoyé
+    try { await api(edit ? `/trucks/${truck._id}` : '/trucks', { method: edit ? 'PUT' : 'POST', body });toast(edit ? 'Camion modifié' : 'Camion ajouté'); onSaved(); }
     catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
   const fixed = PLAN.charges.filter((g) => g.key !== 'variables').flatMap((g) => g.comptes);
@@ -94,7 +95,8 @@ function TruckForm({ truck, onClose, onSaved }) {
       <form onSubmit={submit} className="form">
         <div className="form-grid">
           <label className="field"><span>Immatriculation *</span><input required value={f.immatriculation} onChange={(e) => set('immatriculation', e.target.value)} placeholder="12345-A-1" autoFocus /></label>
-          <label className="field"><span>Chauffeur</span><input value={f.chauffeur} onChange={(e) => set('chauffeur', e.target.value)} /></label>
+          <div className="field"><span>Chauffeur</span><input value={f.chauffeur || ''} readOnly disabled placeholder="Aucun chauffeur affecté" aria-describedby="truck-driver-hint" />
+            <small id="truck-driver-hint" className="muted">Se choisit dans Chauffeurs › Liste des chauffeurs (« Camion affecté »)</small></div>
           <label className="field"><span>Consommation théorique <small className="muted">(référence constructeur)</small></span><NumInput value={f.consoTheorique} onChange={(v) => set('consoTheorique', v)} suffix="L/100 km" aria-label="Consommation théorique" /></label>
           <label className="field"><span>Marque</span><input value={f.marque} onChange={(e) => set('marque', e.target.value)} placeholder="Volvo" /></label>
           <label className="field"><span>Modèle</span><input value={f.modele} onChange={(e) => set('modele', e.target.value)} placeholder="FH 460" /></label>
@@ -111,7 +113,7 @@ function TruckForm({ truck, onClose, onSaved }) {
             <label className="field"><span>Tarif au km habituel</span><NumInput value={f.defauts.tarifKm} onChange={(v) => setD('tarifKm', v)} suffix="DHS/km" /></label>
             <label className="field"><span>Prix moyen du litre</span><NumInput value={f.defauts.prixLitre} onChange={(v) => setD('prixLitre', v)} suffix="DHS/L" /></label>
             {fixed.map((a) => CODES_ANNUELS.includes(a.code)
-              ? <label className="field" key={a.code}><span>{a.label} (annuel)</span><NumInput value={f.defauts.annuel[a.code] || 0} onChange={(v) => setDC('annuel', a.code, v)} suffix="DHS/an" /><small className="hint">= {n2((f.defauts.annuel[a.code] || 0) / 12)} DHS / mois</small></label>
+              ? <label className="field" key={a.code}><span>{a.label} (annuel)</span><NumInput value={f.defauts.annuel[a.code] || 0} onChange={(v) => setDC('annuel', a.code, v)} suffix="DHS/an" /><small className="hint">= {mny((f.defauts.annuel[a.code] || 0) / 12)} {CUR_LABEL} / mois</small></label>
               : <label className="field" key={a.code}><span>{a.label}</span><NumInput value={f.defauts.amounts[a.code] || 0} onChange={(v) => setDC('amounts', a.code, v)} suffix="DHS/mois" /></label>)}
           </div>
         </fieldset>

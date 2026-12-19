@@ -25,6 +25,8 @@ import * as RH from './pages/RH.jsx';
 import * as FL from './pages/FleetExtra.jsx';
 import { ROLE_LABEL } from './format.js';
 import LangToggle from './LangToggle.jsx';
+import CurrencyToggle from './CurrencyToggle.jsx';
+import { setEurRate } from './format.js';
 import { SideNav, PageTabs, GearMenu, ComingSoon, Allarms } from './Navigation.jsx';
 import DossierDetail from './pages/DossierDetail.jsx';
 import * as DOS from './pages/Dossiers.jsx';
@@ -32,7 +34,7 @@ import { AdminDocuments, DocumentAlerts } from './pages/AdminDocs.jsx';
 import { TruckCosts, GlobalCosts, FuelInvoices } from './pages/Couts.jsx';
 import { ReleveBancaire, Tmsa } from './pages/Tresorerie.jsx';
 import HvHolland from './pages/Hv.jsx';
-import { DriverApp, DriverLogsOffice } from './pages/DriverApp.jsx';
+import { DriverApp, DriverLogsOffice, DriverDayOffice } from './pages/DriverApp.jsx';
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -50,12 +52,13 @@ export default function App() {
   useEffect(() => {
     (async () => {
       if (DEMO) { setUser(DEMO_USER); try { setSettings(await api('/settings')); } catch { /* ignore */ } } else if (getToken()) {
-        try { const [{ user }, s] = await Promise.all([api('/auth/me'), api('/settings')]); setUser(user); setSettings(s); } catch { setToken(null); }
+        try { const [{ user }, s] = await Promise.all([api('/auth/me'), api('/settings')]); setUser(user); setSettings(s); } catch { /* serveur ou réseau indisponible : on garde le jeton (un 401 est déjà géré par api.js) */ }
       }
       setReady(true);
     })();
   }, []);
 
+  setEurRate(settings?.tauxEurMad);
   if (!ready) return <div className="boot"><Spinner /></div>;
   const login = async (token, u) => { setToken(token); setUser(u); setSettings(await api('/settings')); nav('/'); };
 
@@ -92,6 +95,7 @@ function Shell() {
         <div className="sidebar-foot">
           <div className="me"><span className="avatar">{(user.nom || user.email)[0].toUpperCase()}</span><div><strong>{user.nom}</strong><small>{ROLE_LABEL[user.role]} · {user.email}</small></div></div>
           <LangToggle />
+          <CurrencyToggle />
           <button className="navlink" onClick={logout}><LogOut size={19} />Se déconnecter</button>
         </div>
       </aside>
@@ -128,6 +132,7 @@ function Shell() {
           {['pneus', 'adblue', 'peage', 'insurance', 'lease', 'deprication'].map((c) => <Route key={c} path={`couts-camions/${c}`} element={<TruckCosts cat={c} />} />)}
           <Route path="tous-les-couts" element={<GlobalCosts />} />
           {['office', 'trucks', 'shipments', 'deplacement', 'salary'].map((c) => <Route key={c} path={`tous-les-couts/${c}`} element={<GlobalCosts cat={c} />} />)}
+          <Route path="chauffeurs/liste" element={user.role === 'admin' ? <RH.Chauffeurs /> : <Navigate to="/" replace />} />
           <Route path="chauffeurs/documents" element={<AdminDocuments scope="chauffeur" />} />
           <Route path="chauffeurs/alarmes" element={<DocumentAlerts scope="chauffeur" />} />
           <Route path="bureau/documents" element={<AdminDocuments scope="bureau" />} />
@@ -136,6 +141,7 @@ function Shell() {
           <Route path="tmsa" element={<Tmsa />} />
           <Route path="factures-carburant" element={<FuelInvoices />} />
           <Route path="application-chauffeurs" element={<DriverLogsOffice />} />
+          <Route path="application-chauffeurs/:emp" element={<DriverDayOffice />} />
           <Route path="hv-holland" element={<HvHolland />} />
           <Route path="avoirs" element={<Com.Avoirs />} />
           <Route path="paiements" element={<Com.Paiements />} />

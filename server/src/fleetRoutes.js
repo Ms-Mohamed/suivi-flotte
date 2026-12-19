@@ -2,9 +2,13 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Truck, Operation, Plan, getSettings } from './models.js';
 import { requireRole } from './auth.js';
-import { CODE_GAZOLE, r2 } from '../../shared/calc.js';
+import { CODE_GAZOLE, r2, localDate } from '../../shared/calc.js';
 import { validDate } from './ops.js';
 import { opView, sheetWarnings } from './opsRoutes.js';
+import { refreshLinkedCosts } from './biz/dossiers.js';
+import { checkCaisse } from './biz/commercial.js';
+import { MODES } from './biz/util.js';
+import { resyncAchat, syncEntretienCaisse, depensesEntretien } from './biz/links.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const oid = (v) => new mongoose.Types.ObjectId(String(v));
@@ -24,7 +28,7 @@ const inRange = (d, from, to) => (!from || d >= from) && (!to || d <= to);
 const checkDates = (q) => { for (const d of [q.from, q.to]) if (d && !validDate(d)) throw Object.assign(new Error('Date invalide (AAAA-MM-JJ)'), { status: 400 }); };
 const addDaysISO = (s, n) => { const d = new Date(`${s}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const daysBetween = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 86400000);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDate();
 const histSnap = (o) => ({ truck: String(o.truck), date: o.date, code: o.code, montant: o.montant, voyage: o.voyage, note: o.note, meta: o.meta });
 
 // ---------------------------------------------------------------------------------------------
@@ -91,11 +95,11 @@ function pleinFields(b) {
 const entretienBody = z.object({
   truck: truckId, date: dateStr, type: z.enum(['preventive', 'curative']).default('curative'), categorie: z.enum(CATEGORIES).default('autre'),
   garage: text(80), kmCompteur: z.number().finite().min(0).max(5e6).default(0), montant: z.number().finite().gt(0, 'Le montant doit être supérieur à 0').max(1e9),
-  description: text(500), note: text(500),
+  description: text(500), note: text(500), mode: z.enum(['', ...MODES]).default(''),
 });
 const entretienFields = (b) => ({ code: b.categorie === 'pneus' ? CODE_PNEUS : CODE_MAINTENANCE, montant: r2(b.montant), km: 0, voyage: '', note: b.note || b.description, kind: 'entretien',
-  meta: { type: b.type, categorie: b.categorie, garage: b.garage, kmCompteur: b.kmCompteur, description: b.description } });
-const entretienView = (o, trucks) => ({ ...opView(o, trucks), type: o.meta?.type || 'curative', categorie: o.meta?.categorie || 'autre', garage: o.meta?.garage || '', kmCompteur: o.meta?.kmCompteur || 0, description: o.meta?.description || '' });
+  meta: { type: b.type, categorie: b.categorie, garage: b.garage, kmCompteur: b.kmCompteur, description: b.description, mode: b.mode } });
+const entretienView = (o, trucks) => ({ ...opView(o, trucks), type: o.meta?.type || 'curative', categorie: o.meta?.categorie || 'autre', garage: o.meta?.garage || '', kmCompteur: o.meta?.kmCompteur || 0, description: o.meta?.description || '', mode: o.meta?.mode || '', depense: !!o.meta?.depenseId });
 
 const planBody = z.object({
   truck: truckId, libelle: z.string().trim().min(1, 'Libellé obligatoire').max(80), categorie: z.enum(CATEGORIES).default('autre'),
@@ -192,11 +196,15 @@ export function mountFleet(r) {
     if (!(await Truck.exists({ _id: b.truck }))) return res.status(404).json({ error: 'Camion introuvable' });
     const avant = histSnap(o);
     const transfert = o.meta?.transfert;
+    const importMeta = Object.fromEntries(['importKey', 'fournisseur', 'achatId', 'achatNumero', 'devise', 'montantOrigine', 'tauxEur', 'lieu', 'heure'].filter((k) => o.meta?.[k] !== undefined).map((k) => [k, o.meta[k]]));
     Object.assign(o, { truck: oid(b.truck), date: b.date, month: b.date.slice(0, 7), ...pleinFields(b) });
+    o.meta = { ...o.meta, ...importMeta };
     if (transfert) o.meta = { ...o.meta, transfert };
     o.markModified('meta');
     o.historique.push({ at: new Date(), par: who(req), action: 'modification', avant });
     await o.save();
+    await refreshLinkedCosts(o._id);
+    await resyncAchat(o.meta?.achatId);
     res.json({ ok: true, avertissements: await sheetWarnings(o.truck, o.month, [CODE_GAZOLE]) });
   }));
 
@@ -204,7 +212,8 @@ export function mountFleet(r) {
   r.get('/entretien', wrap(async (req, res) => {
     checkDates(req.query);
     if (req.query.truck && !mongoose.isValidObjectId(req.query.truck)) return res.status(400).json({ error: 'Camion invalide' });
-    const [all, trucks] = await Promise.all([Operation.find({ kind: 'entretien', supprime: { $ne: true } }).sort({ date: -1, createdAt: -1 }).lean(), truckMapAll()]);
+    const [ops, deps, trucks] = await Promise.all([Operation.find({ kind: 'entretien', supprime: { $ne: true } }).sort({ date: -1, createdAt: -1 }).lean(), depensesEntretien(), truckMapAll()]);
+    const all = [...ops, ...deps].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     let rows = all.filter((o) => inRange(o.date, req.query.from, req.query.to) && (!req.query.truck || String(o.truck) === req.query.truck));
     if (req.query.type) rows = rows.filter((o) => o.meta?.type === req.query.type);
     if (req.query.categorie) rows = rows.filter((o) => o.meta?.categorie === req.query.categorie);
@@ -234,8 +243,10 @@ export function mountFleet(r) {
     const truck = await Truck.findById(b.truck);
     if (!truck) return res.status(404).json({ error: 'Camion introuvable' });
     const f = entretienFields(b);
+    if (b.mode === 'especes') await checkCaisse(req, b.montant);
     const o = await Operation.create({ truck: truck._id, date: b.date, month: b.date.slice(0, 7), ...f, createdBy: who(req), historique: [{ at: new Date(), par: who(req), action: 'creation' }] });
     await majPlans(truck._id, b.categorie, b.date, b.kmCompteur);
+    await syncEntretienCaisse(o);
     res.status(201).json({ ...entretienView(o.toObject({ minimize: false }), new Map([[String(truck._id), truckMini(truck)]])), avertissements: await sheetWarnings(truck._id, b.date.slice(0, 7), [f.code]) });
   }));
 
@@ -244,12 +255,14 @@ export function mountFleet(r) {
     const o = await Operation.findById(req.params.id);
     if (!o || o.kind !== 'entretien') return res.status(404).json({ error: 'Intervention introuvable' });
     if (!(await Truck.exists({ _id: b.truck }))) return res.status(404).json({ error: 'Camion introuvable' });
+    if (b.mode === 'especes') await checkCaisse(req, b.montant, { source: 'entretien', refId: String(o._id) });
     const avant = histSnap(o);
     Object.assign(o, { truck: oid(b.truck), date: b.date, month: b.date.slice(0, 7), ...entretienFields(b) });
     o.markModified('meta');
     o.historique.push({ at: new Date(), par: who(req), action: 'modification', avant });
     await o.save();
     await majPlans(o.truck, b.categorie, b.date, b.kmCompteur);
+    await syncEntretienCaisse(o);
     res.json({ ok: true, avertissements: await sheetWarnings(o.truck, o.month, [o.code]) });
   }));
 

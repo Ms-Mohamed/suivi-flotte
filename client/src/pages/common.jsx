@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Printer, Inbox } from 'lucide-react';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
@@ -43,8 +44,9 @@ export function PayModal({ title, endpoint, body, reste, onClose, onDone, modes 
 }
 
 /** Page de rapport générique : filtres → GET → KPI + tableau + impression. */
-export function ReportPage({ title, subtitle, endpoint, filters = [], columns, rows = (d) => d.items, kpis, totalRow, dateFrom = false, extraParams, emptyText, printSubtitle, tabs }) {
+export function ReportPage({ title, subtitle, endpoint, filters = [], columns, rows = (d) => d.items, kpis, totalRow, dateFrom = false, extraParams, emptyText, printSubtitle, tabs, dossierOf }) {
   const { settings } = useApp();
+  const nav = useNavigate();
   const toast = useToast();
   const [f, setF] = useState(() => Object.fromEntries([...(dateFrom ? [['from', `${todayStr().slice(0, 4)}-01-01`], ['to', todayStr()]] : []), ...filters.map((x) => [x.key, x.default ?? ''])]));
   const [data, setData] = useState(null);
@@ -75,7 +77,8 @@ export function ReportPage({ title, subtitle, endpoint, filters = [], columns, r
             <div className="card table-wrap" style={{ padding: 8 }}>
               <table className="tbl">
                 <thead><tr>{columns.map((c, i) => <th key={i} className={c.align === 'r' ? 'r' : ''}>{c.label}</th>)}</tr></thead>
-                <tbody>{list.map((row, i) => <tr key={row.id || row._id || i}>{columns.map((c, j) => <td key={j} className={`${c.align === 'r' ? 'r num' : ''}`}>{c.render ? c.render(row) : row[c.key]}</td>)}</tr>)}</tbody>
+                <tbody>{list.map((row, i) => { const dossier = dossierOf?.(row); return <tr key={row.id || row._id || i} className={dossier ? 'row-click' : undefined} title={dossier ? 'Ouvrir le dossier' : undefined} tabIndex={dossier ? 0 : undefined}
+                  onClick={dossier ? (e) => { if (!e.target.closest('a,button,input,select')) nav(`/dossier/${dossier}`); } : undefined} onKeyDown={dossier ? (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) nav(`/dossier/${dossier}`); } : undefined}>{columns.map((c, j) => <td key={j} className={`${c.align === 'r' ? 'r num' : ''}`}>{c.render ? c.render(row) : row[c.key]}</td>)}</tr>; })}</tbody>
                 {totalRow && <tfoot><tr>{totalRow(data).map((v, i) => <td key={i} className={columns[i]?.align === 'r' ? 'r num' : ''}>{v}</td>)}</tr></tfoot>}
               </table>
             </div>

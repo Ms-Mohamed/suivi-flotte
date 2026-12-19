@@ -31,12 +31,12 @@ export function AdminDocuments({ scope }) {
     if (!window.confirm(L('Remove the attached file?', 'Retirer le fichier joint ?'))) return;
     try { await api(`/documents-admin/${row._id}/fichier`, { method: 'DELETE' }); toast(L('File removed', 'Fichier retiré')); reload(); } catch (e) { toast(e.message, 'err'); }
   };
-  const who = scope === 'chauffeur' ? [{ key: 'employe', label: L('Driver', 'Chauffeur'), type: 'ref', ref: 'employes', required: true }]
+  const who = scope === 'chauffeur' ? [{ key: 'employe', label: L('Driver', 'Chauffeur'), type: 'ref', ref: 'chauffeurs', required: true }]
     : scope === 'transporteur' ? [{ key: 'transporteur', label: L('Carrier', 'Transporteur'), type: 'ref', ref: { url: '/transporteurs?limit=1000', label: (o) => o.nom }, required: true }] : [];
   return (
     <div translate="no">
       <CrudPage title={title} subtitle={subtitle} endpoint="/documents-admin" extraQuery={{ scope }} addLabel={L('New document', 'Nouveau document')} defaults={{ scope, type: ADMIN_DOC_TYPES[scope][0][0] }}
-        filters={[...(scope === 'chauffeur' ? [{ key: 'employe', label: L('Driver', 'Chauffeur'), type: 'ref', ref: 'employes' }] : []), { key: 'type', label: 'Type', options: ADMIN_DOC_TYPES[scope] }, { key: 'statut', label: L('Status', 'État'), options: STATUS_FILTER }]}
+        filters={[...(scope === 'chauffeur' ? [{ key: 'employe', label: L('Driver', 'Chauffeur'), type: 'ref', ref: 'chauffeurs' }] : []), { key: 'type', label: 'Type', options: ADMIN_DOC_TYPES[scope] }, { key: 'statut', label: L('Status', 'État'), options: STATUS_FILTER }]}
         kpis={(d) => [{ label: L('Documents', 'Documents'), value: d.kpis?.total ?? 0 }, { label: L('Expired', 'Expirés'), value: d.kpis?.expire ?? 0, tone: d.kpis?.expire ? 'neg' : '' }, { label: L('≤ 7 days', '≤ 7 jours'), value: d.kpis?.j7 ?? 0, tone: d.kpis?.j7 ? 'neg' : '' }, { label: L('≤ 30 days', '≤ 30 jours'), value: (d.kpis?.j15 ?? 0) + (d.kpis?.j30 ?? 0) }]}
         fields={[{ key: 'scope', label: 'scope', hidden: true, default: scope }, ...who, { key: 'type', label: L('Document type', 'Type de document'), type: 'select', options: ADMIN_DOC_TYPES[scope] }, { key: 'numero', label: L('Number', 'Numéro') },
           { key: 'dateEmission', label: L('Issue date', "Date d'émission"), type: 'date' }, { key: 'dateExpiration', label: L('Expiry date', "Date d'expiration"), type: 'date' }, { key: 'observation', label: L('Note', 'Observation'), type: 'textarea' }]}

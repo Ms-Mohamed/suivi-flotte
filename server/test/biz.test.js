@@ -13,7 +13,8 @@ process.env.BACKUP_DIR = path.join(tmp, 'bk'); process.env.UPLOAD_DIR = path.joi
 const today = new Date().toISOString().slice(0, 10);
 const addD = (n) => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 let app, A, L, S, t1, t2, cl, cl2;
-const H = (t) => ({ Authorization: `Bearer ${t}` });
+// Ces scénarios partent d'une caisse vide : les sorties d'espèces sont confirmées (cf. workflow.test.js pour la confirmation elle-même).
+const H = (t) => ({ Authorization: `Bearer ${t}`, 'X-Confirm-Caisse': '1' });
 const ok = (r, s = 200) => { assert.equal(r.status, s, JSON.stringify(r.body)); return r.body; };
 before(async () => {
   const b = await boot(); app = b.app; A = H(b.token);
@@ -148,7 +149,7 @@ test('rentabilité : par mission, client et véhicule', async () => {
 test('sous-traitance : coût, paiements bornés, rapport tonnage', async () => {
   const st = ok(await post('sous-traitants', { nom: 'STL Alpha' }, S), 201)._id;
   const v = ok(await post('vehicules-st', { sousTraitant: st, immatriculation: '38054-B-3', capaciteTonnes: 28 }, S), 201)._id;
-  const m = ok(await post('missions', { type: 'soustraite', client: cl, sousTraitant: st, vehiculeST: v, dateMission: '2026-05-10', tonnage: 20, prixUnitaire: 120, prixUnitaireST: 90, statut: 'terminee', truck: t1 }, S), 201);
+  const m = ok(await post('missions', { type: 'soustraite', client: cl, sousTraitant: st, vehiculeST: v, modeST: 'tonnage', dateMission: '2026-05-10', tonnage: 20, prixUnitaire: 120, prixUnitaireST: 90, statut: 'terminee', truck: t1 }, S), 201);
   assert.equal(m.coutST, 1800); assert.equal(m.totalHT, 2400); assert.equal(m.truck, null);
   assert.equal(ok(await get('entries/' + t1 + '/2026-05')).calc.A, 2600);               // la sous-traitance n'entre pas dans le résultat d'un camion
   ok(await post('paiements-st', { sousTraitant: st, mission: m._id, date: today, montant: 1000, mode: 'especes' }, S), 201);

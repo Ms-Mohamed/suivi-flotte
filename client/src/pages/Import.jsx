@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Download, FileSpreadsheet, CheckCircle2, Upload } from 'lucide-react';
 import { download, upload } from '../api.js';
 import { Spinner, useToast } from '../components.jsx';
+import { useApp } from '../App.jsx';
 import { n0, tone, monthLong } from '../format.js';
 
 const STATUT = { nouveau: ['pos', 'Nouveau'], remplace: ['info', 'Remplacé'], ignore: ['warn', 'Conservé'], erreur: ['neg', 'Erreur'] };
@@ -14,6 +15,7 @@ export default function ImportPage() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
   const input = useRef(null); const toast = useToast();
+  const isAdmin = useApp().user?.role === 'admin';   // écraser des mois déjà saisis : réservé à l'administrateur
   const qs = `?creerCamions=${opts.creerCamions ? 1 : 0}&ecraser=${opts.ecraser ? 1 : 0}`;
 
   useEffect(() => {
@@ -48,7 +50,7 @@ export default function ImportPage() {
           </label>
           <div style={{ marginTop: 14 }}>
             <label className="check"><input type="checkbox" checked={opts.creerCamions} onChange={(e) => setOpts({ ...opts, creerCamions: e.target.checked })} />Créer automatiquement les camions qui n’existent pas encore</label>
-            <label className="check"><input type="checkbox" checked={opts.ecraser} onChange={(e) => setOpts({ ...opts, ecraser: e.target.checked })} />Remplacer les mois déjà saisis (sinon ils sont conservés)</label>
+            {isAdmin && <label className="check"><input type="checkbox" checked={opts.ecraser} onChange={(e) => setOpts({ ...opts, ecraser: e.target.checked })} />Remplacer les mois déjà saisis (sinon ils sont conservés)</label>}
           </div>
         </section>
 

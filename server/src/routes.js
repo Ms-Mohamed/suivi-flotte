@@ -30,7 +30,7 @@ const entryBody = z.object({
 const truckBody = z.object({
   immatriculation: z.string().trim().min(1).max(30),
   marque: z.string().trim().max(60).default(''), modele: z.string().trim().max(60).default(''),
-  annee: z.number().int().min(1980).max(2100).nullish(), type: z.enum(['camion', 'tracteur', 'remorque', 'autre']).default('camion'), capaciteTonnes: z.number().min(0).max(1000).default(0), nbPlaces: z.number().int().min(0).max(20).default(0), dateMiseEnService: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Date invalide').default(''), chauffeur: z.string().trim().max(80).default(''), consoTheorique: z.number().min(0).max(200).default(0),
+  annee: z.number().int().min(1980).max(2100).nullish(), type: z.enum(['camion', 'tracteur', 'remorque', 'autre']).default('camion'), capaciteTonnes: z.number().min(0).max(1000).default(0), nbPlaces: z.number().int().min(0).max(20).default(0), dateMiseEnService: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Date invalide').default(''), chauffeur: z.string().trim().max(80).optional(), consoTheorique: z.number().min(0).max(200).default(0),
   notes: z.string().max(2000).default(''), actif: z.boolean().default(true),
   defauts: z.object({ amounts: byCode, annuel: byCode, modes: modesSchema, tarifKm: money.default(0), prixLitre: money.default(0) }).default({}),
 });
@@ -39,6 +39,7 @@ const settingsBody = z.object({
   cotisationMinimale: z.number().min(0).max(100), cotisationMinimaleActive: z.boolean(),
   dateBascule: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/, 'Mois de bascule invalide (AAAA-MM)').default(''),
   seuilSurconso: z.number().min(0).max(200).default(10),
+  tauxEurMad: z.number().min(0.01).max(1000).default(10.8),
   entreprise: z.object(Object.fromEntries(['adresse', 'ville', 'ice', 'if', 'rc', 'patente', 'cnss', 'telephone', 'email', 'rib', 'banque', 'mentions'].map((k) => [k, z.string().trim().max(k === 'mentions' ? 400 : 120).default('')]))).optional(),
 });
 

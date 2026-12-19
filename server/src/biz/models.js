@@ -98,7 +98,7 @@ export const Employe = make('Employe', {
 });
 export const Contrat = make('Contrat', { employe: ref('Employe', { required: true, index: true }), type: str({ default: 'CDI' }), dateDebut: day, dateFin: day, salaireBase: money, poste: str(), statut: { type: String, enum: ['actif', 'termine'], default: 'actif' }, observation: str() });
 export const Pointage = make('Pointage', { employe: ref('Employe', { required: true, index: true }), date: { ...day, index: true }, type: { type: String, enum: ['present', 'absent', 'conge', 'maladie', 'ferie', 'heures_sup'], default: 'present' }, heures: money, observation: str() });
-export const Avance = make('Avance', { employe: ref('Employe', { required: true, index: true }), date: day, montant: { type: Number, required: true }, motif: str(), remboursementMensuel: money, solde: money, statut: { type: String, enum: ['en_cours', 'soldee'], default: 'en_cours' } });
+export const Avance = make('Avance', { employe: ref('Employe', { required: true, index: true }), date: day, montant: { type: Number, required: true }, motif: str(), remboursementMensuel: money, solde: money, mode: { type: String, default: 'especes' }, statut: { type: String, enum: ['en_cours', 'soldee'], default: 'en_cours' } });
 export const PrimeRetenue = make('PrimeRetenue', { employe: ref('Employe', { required: true, index: true }), date: { ...day, index: true }, type: { type: String, enum: ['prime', 'retenue'], required: true }, libelle: str({ required: true }), montant: { type: Number, required: true }, source: { type: String, default: 'manuel' }, refId: str() });
 export const Bulletin = make('Bulletin', {
   employe: ref('Employe', { required: true, index: true }), periode: { type: String, required: true, match: /^\d{4}-(0[1-9]|1[0-2])$/, index: true },
@@ -116,6 +116,7 @@ export const DocumentAdmin = make('DocumentAdmin', {
 export const ReleveBancaire = make('ReleveBancaire', {
   date: { ...day, index: true }, libelle: str({ required: true }), reference: str(), montant: { type: Number, required: true }, sens: { type: String, enum: ['credit', 'debit'], required: true },
   pointe: { type: Boolean, default: false, index: true }, lien: { type: { type: String, default: '' }, id: str(), libelle: str() }, observation: str(),
+  importKey: { type: String, default: '', index: true },   // empreinte de la ligne importée (évite les doublons au réimport)
 });
 // ---------- TMSA (Tanker Management and Self-Assessment) ----------
 export const TmsaAction = make('TmsaAction', {
@@ -135,10 +136,12 @@ export const HvDossier = make('HvDossier', {
 // ---------- Application chauffeurs ----------
 export const DriverLog = make('DriverLog', {
   employe: ref('Employe', { required: true, index: true }), user: ref('User', { default: null }), truck: ref('Truck', { default: null, index: true }), remorque: str(), mission: ref('Mission', { default: null }),
-  type: { type: String, enum: ['debut', 'fin', 'controle', 'plein', 'document'], required: true }, date: { ...day, index: true }, heure: str(), moment: str(),
+  type: { type: String, enum: ['debut', 'fin', 'controle', 'plein', 'document', 'evenement'], required: true }, date: { ...day, index: true }, heure: str(), moment: str(),
+  // Événement générique de l'application mobile (passation, urgence, frais, message…) : action + données libres bornées. clientId = identifiant créé par le téléphone pour rejouer un envoi sans doublon.
+  action: str(), data: { type: Schema.Types.Mixed, default: {} }, clientId: str(),
   km: money, reservoir: money, litres: money, montant: money, produit: { type: String, enum: ['diesel', 'adblue'], default: 'diesel' },
   checklist: { authorisations: { type: Boolean, default: false }, cmr: { type: Boolean, default: false }, ma: { type: Boolean, default: false }, tryptique: { type: Boolean, default: false } },
   note: str(), photos: [fileRef], valide: { type: Boolean, default: false }, operation: ref('Operation', { default: null }),
-});
+}, [[{ employe: 1, clientId: 1 }, { unique: true, partialFilterExpression: { clientId: { $gt: '' } } }]]);
 
 export const BIZ_MODELS = { DocumentAdmin, ReleveBancaire, TmsaAction, Transporteur, HvDossier, DriverLog, Counter, Client, Fournisseur, SousTraitant, VehiculeST, Article, Mission, Location, DocumentVehicule, Panne, Piece, MouvementPiece, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Achat, PaiementFournisseur, PaiementST, Employe, Contrat, Pointage, Avance, PrimeRetenue, Bulletin };

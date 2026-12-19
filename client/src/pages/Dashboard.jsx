@@ -5,7 +5,7 @@ import { ResponsiveContainer, ComposedChart, Area, Line, Bar, Cell, XAxis, YAxis
 import { api, download } from '../api.js';
 import { PLAN, currentMonth, prevMonth } from '../../../shared/calc.js';
 import { Kpi, Delta, MonthPicker, Plate, Empty, Spinner, useToast } from '../components.jsx';
-import { dhs, n0, n2, monthLong, monthShort, compact, tone } from '../format.js';
+import { dhs, n0, n2, monthLong, monthShort, compact, tone, mny, CUR_LABEL, mny0 } from '../format.js';
 
 const C = { brand: '#2f5bea', teal: '#12a594', amber: '#f5a524', pos: '#0e9f6e', neg: '#d92d20', grid: 'var(--line)' };
 const GROUPS = { variables: { name: 'Variables', color: C.brand }, fixes: { name: 'Fixes', color: C.teal }, amortissements: { name: 'Amortissements', color: C.amber } };
@@ -57,7 +57,7 @@ export default function Dashboard() {
             <Kpi label="Charges (B)" value={dhs(t.B)}><Delta current={t.B} previous={p.B} invert /><span>vs {monthShort(d.previousMonth)}</span></Kpi>
             <Kpi accent label="Résultat net" value={dhs(t.net)} tone={tone(t.net)}><Delta current={t.net} previous={p.net} /><span>brut {dhs(t.brut)}</span></Kpi>
             <Kpi label="Marge nette" value={`${n2(marge)} %`} tone={tone(marge)}><Delta current={marge} previous={pMarge} unit="pts" /></Kpi>
-            <Kpi label="Coût / km" value={t.km ? `${n2(t.B / t.km)} DHS` : '—'}><span>{n0(t.km)} km parcourus</span></Kpi>
+            <Kpi label="Coût / km" value={t.km ? `${mny(t.B / t.km)} ${CUR_LABEL}` : '—'}><span>{n0(t.km)} km parcourus</span></Kpi>
           </section>
 
           {hasData && (
@@ -87,7 +87,7 @@ export default function Dashboard() {
                   <ul className="donut-legend">{structure.map((s) => <li key={s.key}><i style={{ background: s.color }} /><span>{s.name}</span><b>{n0((s.value / t.B) * 100)} %</b><small>{dhs(s.value)}</small></li>)}</ul>
                 </div>
                 <h4 className="mini-title">Premiers postes de charges</h4>
-                <ul className="bars">{topCharges.map((c) => <li key={c.label}><span>{c.label}</span><div><i style={{ width: `${(c.v / topCharges[0].v) * 100}%` }} /></div><b>{n0(c.v)}</b></li>)}</ul>
+                <ul className="bars">{topCharges.map((c) => <li key={c.label}><span>{c.label}</span><div><i style={{ width: `${(c.v / topCharges[0].v) * 100}%` }} /></div><b>{mny0(c.v)}</b></li>)}</ul>
               </div>
             </section>
           )}
@@ -102,16 +102,16 @@ export default function Dashboard() {
                     <tr key={truck._id} className="click" tabIndex={0} onClick={() => nav(`/camion/${truck._id}/${month}`)} onKeyDown={(e) => e.key === 'Enter' && nav(`/camion/${truck._id}/${month}`)}>
                       <td><Plate>{truck.immatriculation}</Plate><div className="sub">{[truck.marque, truck.modele].filter(Boolean).join(' ')}{truck.chauffeur ? ` · ${truck.chauffeur}` : ''}</div></td>
                       {saisi ? (<>
-                        <td className="r">{n0(calc.km)}</td><td className="r">{n0(calc.A)}</td><td className="r">{n0(calc.B)}</td>
-                        <td className={`r ${tone(calc.brut)}`}>{n0(calc.brut)}</td>
-                        <td><div className="netbar"><div className="track"><i className={calc.net < 0 ? 'neg' : 'pos'} style={{ width: `${(Math.abs(calc.net) / maxAbs) * 100}%` }} /></div><b className={tone(calc.net)}>{n0(calc.net)}</b></div></td>
+                        <td className="r">{n0(calc.km)}</td><td className="r">{mny0(calc.A)}</td><td className="r">{mny0(calc.B)}</td>
+                        <td className={`r ${tone(calc.brut)}`}>{mny0(calc.brut)}</td>
+                        <td><div className="netbar"><div className="track"><i className={calc.net < 0 ? 'neg' : 'pos'} style={{ width: `${(Math.abs(calc.net) / maxAbs) * 100}%` }} /></div><b className={tone(calc.net)}>{mny0(calc.net)}</b></div></td>
                         <td className="r"><span className={`pill ${calc.net < 0 ? 'neg' : 'pos'}`}>{n2(calc.marge)} %</span></td>
-                        <td className="r">{calc.km ? n2(calc.coutKm) : '—'}</td>
+                        <td className="r">{calc.km ? mny(calc.coutKm) : '—'}</td>
                       </>) : <td colSpan={7}><span className="pill warn">Non saisi — cliquez pour saisir</span></td>}
                     </tr>
                   ))}
                 </tbody>
-                {hasData && <tfoot><tr><td>TOTAL FLOTTE</td><td className="r">{n0(t.km)}</td><td className="r">{n0(t.A)}</td><td className="r">{n0(t.B)}</td><td className={`r ${tone(t.brut)}`}>{n0(t.brut)}</td><td className={tone(t.net)}><b>{n0(t.net)}</b></td><td className="r">{n2(marge)} %</td><td className="r">{t.km ? n2(t.B / t.km) : '—'}</td></tr></tfoot>}
+                {hasData && <tfoot><tr><td>TOTAL FLOTTE</td><td className="r">{n0(t.km)}</td><td className="r">{mny0(t.A)}</td><td className="r">{mny0(t.B)}</td><td className={`r ${tone(t.brut)}`}>{mny0(t.brut)}</td><td className={tone(t.net)}><b>{mny0(t.net)}</b></td><td className="r">{n2(marge)} %</td><td className="r">{t.km ? mny(t.B / t.km) : '—'}</td></tr></tfoot>}
               </table>
             </div>
           </section>

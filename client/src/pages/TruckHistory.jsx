@@ -5,7 +5,7 @@ import { ResponsiveContainer, ComposedChart, Bar, Line, Cell, XAxis, YAxis, Tool
 import { api } from '../api.js';
 import { currentMonth } from '../../../shared/calc.js';
 import { Kpi, Plate, Spinner, useToast } from '../components.jsx';
-import { dhs, n0, monthLong, monthShort, compact, tone } from '../format.js';
+import { dhs, n0, monthLong, monthShort, compact, tone, mny0 } from '../format.js';
 import { OpsJournal } from './Operations.jsx';
 
 /** Historique complet d'un camion : résultat mois par mois + journal de toutes ses opérations. */
@@ -56,8 +56,8 @@ export default function TruckHistory() {
                 {[...mois].reverse().map((m) => (
                   <tr key={m.month} className="click" onClick={() => nav(`/camion/${id}/${m.month}`)}>
                     <td>{monthLong(m.month)}{!m.saisi && <span className="pill warn" style={{ marginLeft: 8 }}>fiche du mois non saisie</span>}</td>
-                    <td className="r">{n0(m.A)}</td><td className="r">{n0(m.B)}</td><td className={`r ${tone(m.net)}`}><b>{n0(m.net)}</b></td>
-                    <td className={`r ${tone(m.cumul)}`}>{n0(m.cumul)}</td><td className="r">{m.nbOps || ''}</td><td className="r"><span className="muted">Ouvrir →</span></td>
+                    <td className="r">{mny0(m.A)}</td><td className="r">{mny0(m.B)}</td><td className={`r ${tone(m.net)}`}><b>{mny0(m.net)}</b></td>
+                    <td className={`r ${tone(m.cumul)}`}>{mny0(m.cumul)}</td><td className="r">{m.nbOps || ''}</td><td className="r"><span className="muted">Ouvrir →</span></td>
                   </tr>
                 ))}
               </tbody>

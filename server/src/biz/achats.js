@@ -3,7 +3,7 @@ import { calcDoc, statutReglement, r2 } from '../../../shared/doc.js';
 import { mountCrud } from './crud.js';
 import { wrap, httpError, isId, today, zDate, zDateOpt, zId, zMoney, zAmount, zText, zTva, zMode, zLignes, zFrais } from './util.js';
 import { Fournisseur, Article, Achat, PaiementFournisseur, Caisse, nextNumber } from './models.js';
-import { applyTotals, syncCaisse } from './commercial.js';
+import { applyTotals, syncCaisse, checkCaisse } from './commercial.js';
 
 const tiersBody = z.object({ nom: z.string().trim().min(1, 'Le nom est obligatoire').max(120), ice: zText(30), if: zText(30), rc: zText(30), adresse: zText(200), ville: zText(60), telephone: zText(40), email: zText(120), contact: zText(80), notes: zText(1000), actif: z.boolean().default(true), delaiPaiement: z.number().int().min(0).max(365).default(30) });
 export async function recomputeAchat(id) {
@@ -27,7 +27,8 @@ export function mountAchats(r) {
       const f = await Fournisseur.findById(b.fournisseur).lean(); if (!f) throw httpError(404, 'Fournisseur introuvable');
       const t = applyTotals(b); if (b.statut !== 'brouillon' && !(t.totalTTC > 0)) throw httpError(400, 'Un achat doit avoir au moins une ligne avec un montant');
       if (!b.echeance) { const d = new Date(`${b.date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + (f.delaiPaiement ?? 30)); b.echeance = d.toISOString().slice(0, 10); }
-      if (ex) { const paye = (await PaiementFournisseur.find({ achat: ex._id }).lean()).reduce((s, p) => s + p.montant, 0); if (t.totalTTC < paye - 0.005) throw httpError(400, `Le total ne peut pas être inférieur aux paiements déjà faits (${r2(paye)} DHS)`); if (b.statut === 'annulee' && paye > 0) throw httpError(409, 'Cet achat a des paiements : supprimez-les d\'abord'); }
+      if (ex) { const paye = (await PaiementFournisseur.find({ achat: ex._id }).lean()).reduce((s, p) => s + p.montant, 0); if (t.totalTTC < paye - 0.005) throw httpError(400, `Le total ne peut pas être inférieur aux paiements déjà faits (${r2(paye)} DHS)`); if (paye > 0.005 && b.statut !== 'validee') throw httpError(409, 'Cet achat a des paiements : supprimez-les avant de le repasser en brouillon ou de l\'annuler');
+        if (paye > 0.005 && String(b.fournisseur) !== String(ex.fournisseur)) throw httpError(409, 'Cet achat a des paiements : supprimez-les avant de changer de fournisseur'); }
       else b.numero = await nextNumber('ACH', Number(b.date.slice(0, 4)));
     }, post: (d) => recomputeAchat(d._id),
     onDelete: async (d) => { if (await PaiementFournisseur.exists({ achat: d._id })) throw httpError(409, 'Cet achat a des paiements : supprimez-les d\'abord'); },
@@ -40,6 +41,7 @@ export function mountAchats(r) {
       const a = await recomputeAchat(b.achat); if (!a) throw httpError(404, 'Achat introuvable'); if (a.statut !== 'validee') throw httpError(409, 'Seul un achat validé peut être réglé');
       const reste = a.reste + (ex && String(ex.achat) === String(b.achat) ? ex.montant : 0); if (b.montant > reste + 0.005) throw httpError(400, `Le paiement dépasse le reste à payer (${r2(reste)} DHS)`);
       b.fournisseur = a.fournisseur;
+      if (b.mode === 'especes') await checkCaisse(req, b.montant, ex ? { source: 'paiement_fournisseur', refId: String(ex._id) } : null);
     },
     post: async (d, req, before) => { const a = await recomputeAchat(d.achat); if (before && String(before.achat) !== String(d.achat)) await recomputeAchat(before.achat);
       await syncCaisse('paiement_fournisseur', d._id, { date: d.date, sens: 'sortie', libelle: `Achat ${a?.numero || ''}`, montant: d.montant, mode: d.mode }); },

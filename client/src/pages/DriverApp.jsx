@@ -9,11 +9,20 @@ import { Pill } from '../crud.jsx';
 import { n2, fmtDate, L } from '../format.js';
 import { ReportPage } from './common.jsx';
 import { MAX_UPLOAD, SubTabs } from './shared.jsx';
+import DriverSuivi, { DriverDayPage } from './DriverSuivi.jsx';
 
 export const LOG_TYPES = {
   debut: [L('Start of shift', 'Début de service'), Play], fin: [L('End of shift', 'Fin de service'), Square], controle: [L('Truck / trailer check', 'Contrôle camion / remorque'), ClipboardCheck],
   plein: [L('Diesel / AdBlue fill-up', 'Plein gasoil / AdBlue'), Fuel], document: [L('Document (CMR, loading…)', 'Document (CMR, chargement…)'), FileText],
 };
+/** Types vus au bureau : ceux du chauffeur + les événements envoyés par l'application mobile (passation, urgence, frais, message…). */
+const OFFICE_TYPES = { ...LOG_TYPES, evenement: [L('Event (handover, emergency, expense, message…)', 'Événement (passation, urgence, frais, message…)'), FileText] };
+const ACTIONS = {
+  arrivee: L('Arrived', 'Arrivée'), rapport: L('End-of-day report', 'Rapport de fin de journée'), port: L('At the port', 'Arrivée au port'), client_arr: L('Arrived at client', 'Arrivée chez le client'), client_dep: L('Left client (signed CMR)', 'Départ du client (CMR signé)'),
+  bateau: L('Ferry', 'Bateau'), douane_arr: L('At customs', 'Arrivée à la douane'), douane_dep: L('Customs cleared', 'Douane passée'), poids: L('Weighing', 'Pesée'), reservoir: L('Tank level', 'Niveau réservoir'),
+  passation: L('Trailer handover', 'Passation remorque'), remorque: L('Trailer photo', 'Photo remorque'), camion: L('Truck photo', 'Photo camion'), frais: L('Expense', 'Frais'), sos: L('Emergency', 'Urgence'), message: 'Message',
+};
+const dataSummary = (d) => Object.entries(d || {}).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join('/') : String(v)}`).join(', ');
 const CHECKS = [['authorisations', L('Authorisations', 'Autorisations')], ['cmr', 'CMR'], ['ma', 'MA'], ['tryptique', L('Tryptic', 'Triptyque')]];
 const MOMENTS = [['', '—'], ['depart', L('Departure', 'Départ')], ['pause', L('Break', 'Pause')], ['changement', L('Driver change', 'Changement de chauffeur')]];
 const MAX_PHOTOS = 10;
@@ -107,7 +116,7 @@ function Photos({ log, onClose }) {
     return () => { live = false; made.forEach((u) => URL.revokeObjectURL(u)); };
   }, [log, toast]);
   return (
-    <Modal title={`${LOG_TYPES[log.type]?.[0]} — ${log.employe?.nom || ''} · ${fmtDate(log.date)}`} onClose={onClose} wide>
+    <Modal title={`${log.type === 'evenement' ? (ACTIONS[log.action] || log.action) : OFFICE_TYPES[log.type]?.[0]} — ${log.employe?.nom || ''} · ${fmtDate(log.date)}`} onClose={onClose} wide>
       <div className="photo-grid">{urls.map((u) => <img key={u} src={u} alt={L('Driver photo', 'Photo du chauffeur')} />)}{urls.length < log.photos.length && <Spinner />}</div>
     </Modal>
   );
@@ -117,13 +126,14 @@ function Photos({ log, onClose }) {
 export function DriverLogsOffice() {
   const { user } = useApp();
   const toast = useToast();
-  const [tab, setTab] = useState('releves'); const [photos, setPhotos] = useState(null); const [n, setN] = useState(0);
+  const [tab, setTab] = useState('suivi'); const [photos, setPhotos] = useState(null); const [n, setN] = useState(0);
   const canWrite = user.role === 'admin' || user.role === 'saisie';
   const validate = async (l) => {
     if (!window.confirm(l.type === 'plein' ? L(`Validate this fill-up (${n2(l.litres)} L)? It will be booked as diesel for the truck.`, `Valider ce plein (${n2(l.litres)} L) ? Il sera enregistré en gasoil pour le camion.`) : L('Mark as checked?', 'Marquer comme vérifié ?'))) return;
     try { await api(`/driver-logs/${l._id}/valider`, { method: 'POST' }); toast(L('Validated', 'Validé')); setN((x) => x + 1); } catch (e) { toast(e.message, 'err'); }
   };
-  const tabs = <SubTabs value={tab} onChange={setTab} items={[['releves', L('Entries', 'Relevés')], ['km', L('Km sheet', 'Fiche km')]]} />;
+  const tabs = <SubTabs value={tab} onChange={setTab} items={[['suivi', L('Today', 'Suivi du jour')], ['releves', L('Entries', 'Relevés')], ['km', L('Km sheet', 'Fiche km')]]} />;
+  if (tab === 'suivi') return <><div className="subtabs-wrap">{tabs}</div><DriverSuivi onOpenLogs={() => setTab('releves')} /></>;
   if (tab === 'km') {
     return (
       <ReportPage key="km" title={L('Application drivers — km sheet', 'Application chauffeurs — fiche km')} subtitle={L('Odometer at start and end of shift, per driver, truck and day', 'Compteur en début et fin de service, par chauffeur, camion et jour')} endpoint="/driver-logs/fiche-km" dateFrom tabs={tabs}
@@ -134,14 +144,20 @@ export function DriverLogsOffice() {
   return (
     <>
       <ReportPage key={`r${n}`} title={L('Application drivers', 'Application chauffeurs')} subtitle={L('What drivers send from their phone: start/end of shift, checks, fill-ups and photos', 'Ce que les chauffeurs envoient depuis leur téléphone : début / fin de service, contrôles, pleins et photos')} endpoint="/driver-logs" dateFrom tabs={tabs}
-        filters={[{ key: 'employe', label: L('Driver', 'Chauffeur'), type: 'ref', ref: 'employes' }, { key: 'type', label: 'Type', options: Object.entries(LOG_TYPES).map(([k, [l]]) => [k, l]) }]}
+        filters={[{ key: 'employe', label: L('Driver', 'Chauffeur'), type: 'ref', ref: 'chauffeurs' }, { key: 'type', label: 'Type', options: Object.entries(OFFICE_TYPES).map(([k, [l]]) => [k, l]) }]}
         kpis={(d) => [{ label: L('Entries', 'Relevés'), value: d.kpis?.total ?? 0 }, { label: L('Fill-ups to validate', 'Pleins à valider'), value: d.kpis?.aValider ?? 0, tone: d.kpis?.aValider ? 'warn' : '' }, { label: 'Photos', value: d.kpis?.photos ?? 0 }]}
-        columns={[{ label: 'Date', render: (r) => `${fmtDate(r.date)} ${r.heure || ''}` }, { label: L('Driver', 'Chauffeur'), render: (r) => r.employe?.nom }, { label: L('Truck', 'Camion'), render: (r) => r.truck?.immatriculation || '—' }, { label: 'Type', render: (r) => LOG_TYPES[r.type]?.[0] },
-          { label: L('Details', 'Détails'), render: (r) => [r.km ? `${n2(r.km)} km` : '', r.type === 'plein' ? `${n2(r.litres)} L ${r.produit} · ${n2(r.montant)}` : '', r.reservoir ? `${L('tank', 'réservoir')} ${r.reservoir} %` : '', r.type === 'controle' ? CHECKS.filter(([k]) => r.checklist?.[k]).map(([, l]) => l).join(', ') : '', r.mission?.ref || '', r.note].filter(Boolean).join(' · ') },
+        columns={[{ label: 'Date', render: (r) => `${fmtDate(r.date)} ${r.heure || ''}` }, { label: L('Driver', 'Chauffeur'), render: (r) => r.employe?.nom }, { label: L('Truck', 'Camion'), render: (r) => r.truck?.immatriculation || '—' }, { label: 'Type', render: (r) => (r.type === 'evenement' ? (ACTIONS[r.action] || r.action) : OFFICE_TYPES[r.type]?.[0]) },
+          { label: L('Details', 'Détails'), render: (r) => [r.km ? `${n2(r.km)} km` : '', r.type === 'plein' ? `${n2(r.litres)} L ${r.produit} · ${n2(r.montant)}` : '', r.reservoir ? `${L('tank', 'réservoir')} ${r.reservoir} %` : '', r.type === 'controle' ? CHECKS.filter(([k]) => r.checklist?.[k]).map(([, l]) => l).join(', ') : '', r.type !== 'evenement' && r.action ? (ACTIONS[r.action] || r.action) : '', r.action === 'frais' && r.montant ? n2(r.montant) : '', dataSummary(r.data), r.mission?.ref || '', r.note].filter(Boolean).join(' · ') },
           { label: 'Photos', render: (r) => (r.photos.length ? <button className="row-link" onClick={() => setPhotos(r)}><Image size={14} /> {r.photos.length}</button> : '—'), print: (r) => r.photos.length },
           { label: L('Status', 'État'), render: (r) => (r.valide ? <Pill tone="pos">{L('Validated', 'Validé')}</Pill> : canWrite ? <button className="btn" onClick={() => validate(r)}><CheckCircle2 size={14} />{L('Validate', 'Valider')}</button> : <Pill tone="warn">{L('To check', 'À vérifier')}</Pill>), print: (r) => (r.valide ? L('Validated', 'Validé') : '') }]}
         emptyText={L('Nothing received. Create a "Driver" user linked to an employee so they can log in on their phone.', 'Rien reçu. Créez un utilisateur « Chauffeur » lié à un employé pour qu’il se connecte depuis son téléphone.')} />
       {photos && <Photos log={photos} onClose={() => setPhotos(null)} />}
     </>
   );
+}
+
+/** Page complète d'un chauffeur (route /application-chauffeurs/:emp). */
+export function DriverDayOffice() {
+  const { user } = useApp();
+  return <DriverDayPage canWrite={user.role === 'admin' || user.role === 'saisie'} summary={dataSummary} labelOf={(l) => (l.type === 'evenement' ? (ACTIONS[l.action] || l.action) : OFFICE_TYPES[l.type]?.[0])} />;
 }
