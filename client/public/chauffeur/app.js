@@ -364,6 +364,7 @@ async function doLogin(email, password) {
   S.busy = false; render();
 }
 async function logout(expired = false) {
+  if (S.demo) { S.wiz = null; S.screen = 'home'; render(); return; }   // démo : pas de session à fermer
   if (!expired && pendingCount() && !window.confirm(t('logout_pending'))) return;
   store.set(K.token, null); store.set(K.me, null); S.me = null; S.logs = []; S.wiz = null; S.screen = 'login'; S.loginErr = expired ? t('session_expired') : ''; render();
 }
@@ -414,7 +415,7 @@ const sub = (title, accent, body) => `<div class="bar"><button class="back" data
 function loginScreen() {
   return `<div class="login"><div class="login-top"><button class="lang" data-c="toggleLang()">${S.lang === 'fr' ? 'عربي' : 'Français'}</button></div>
     <div class="login-logo">🚛</div><h1>${t('login_title')}</h1>
-    ${S.demo ? '<div class="demo-note">Mode démonstration : entrez n’importe quel email et mot de passe. Rien n’est envoyé, tout reste sur ce téléphone.</div>' : ''}
+
     <form id="loginForm" autocomplete="on">
       <label>${t('login_email')}<input name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" required></label>
       <label>${t('login_pass')}<input name="password" type="password" autocomplete="current-password" required></label>
@@ -577,6 +578,7 @@ function render() {
 }
 async function boot() {
   try { S.demo = await isDemo(); } catch { S.demo = false; }
+  if (S.demo && !store.get(K.token)) store.set(K.token, 'demo');   // démo sans serveur : pas d'identifiants, on entre directement
   if (!store.get(K.token)) { S.screen = 'login'; return render(); }
   S.me = store.get(K.me); S.screen = S.me ? 'home' : 'boot'; render();
   try { await refreshData(); S.screen = 'home'; }
