@@ -188,10 +188,20 @@ async function compress(file) {
     return blob && blob.size < file.size ? blob : file;
   } catch { return file; }
 }
+let pickerInput = null;   // référence globale : sinon le navigateur peut jeter le champ pendant que l'appareil photo est ouvert et la photo n'arrive jamais
 function pickPhoto(cb) {
-  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.setAttribute('capture', 'environment');
-  i.onchange = async () => { const f = i.files && i.files[0]; if (f) cb(await compress(f)); };
-  i.click();
+  pickerInput?.remove();
+  const i = pickerInput = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.setAttribute('capture', 'environment');
+  i.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;width:1px;height:1px';
+  let done = false;
+  const take = async () => { const f = i.files && i.files[0]; if (!f || done) return; done = true; try { cb(await compress(f)); } finally { i.remove(); if (pickerInput === i) pickerInput = null; } };
+  i.addEventListener('change', take);
+  i.addEventListener('cancel', () => { i.remove(); if (pickerInput === i) pickerInput = null; });
+  // Certains téléphones ne déclenchent pas « change » au retour de l'appareil photo : on revérifie quand l'application reprend la main.
+  const recheck = () => { if (!done && i.files && i.files.length) take(); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(recheck, 400); });
+  window.addEventListener('focus', () => setTimeout(recheck, 400), { once: false });
+  document.body.appendChild(i); i.click();
 }
 
 /* ---------- API ---------- */

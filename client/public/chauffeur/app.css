@@ -4,9 +4,9 @@
     --trip:#2563eb; --fuel:#ea580c; --cost:#16a34a; --check:#7c3aed; --rep:#0f766e; --ok:#16a34a; --warn:#f59e0b;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;height:100%;background:#1e293b;font-family:"Segoe UI",Tahoma,"Noto Sans Arabic",system-ui,sans-serif;color:var(--ink)}
+  html,body{margin:0;height:100%;height:100dvh;background:#1e293b;font-family:"Segoe UI",Tahoma,"Noto Sans Arabic",system-ui,sans-serif;color:var(--ink)}
   body{display:flex;justify-content:center;align-items:center}
-  .phone{width:100%;max-width:430px;height:100vh;max-height:880px;background:#f1f5f9;position:relative;overflow:hidden;display:flex;flex-direction:column}
+  .phone{width:100%;max-width:430px;height:100vh;height:100dvh;max-height:880px;background:#f1f5f9;position:relative;overflow:hidden;display:flex;flex-direction:column}
   @media (min-width:500px){.phone{border-radius:34px;box-shadow:0 20px 60px rgba(0,0,0,.5);height:min(880px,96vh)}}
   button{font:inherit;cursor:pointer;border:0}
   .top{background:var(--bg);color:#fff;padding:12px 16px 10px;display:flex;flex-direction:column;gap:6px}
@@ -108,3 +108,25 @@ a.big{display:block;text-align:center;text-decoration:none;color:#fff}.tel{color
 .success.boot{opacity:.7}
 
 .demo-note{background:#fef3c7;color:#92400e;border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:14px;line-height:1.35}
+
+/* Petits écrans : tout l'écran visible (barre d'adresse comprise) et marges de sécurité (encoche, barre de gestes) */
+@media (max-width:499px){
+  html,body{background:#f1f5f9}
+  .phone{max-height:none;height:100vh;height:100dvh;padding-bottom:env(safe-area-inset-bottom)}
+  .top{padding-top:calc(10px + env(safe-area-inset-top))}
+  .tile{font-size:clamp(16px,5vw,21px)} .tile .em{font-size:clamp(34px,11vw,46px)} .tile small{font-size:clamp(11px,3.3vw,13px)}
+  .home{gap:8px;padding:8px}
+  .photo img{max-height:min(300px,38vh)}
+}
+
+/* Écrans courts (≈ 640–700 px de haut) : en-tête compact pour que les 6 grosses touches + les 3 boutons du bas tiennent sans défiler */
+@media (max-width:499px) and (max-height:760px){
+  .top{padding:calc(6px + env(safe-area-inset-top)) 12px 6px;gap:4px}
+  .dossier{font-size:14px} .sub{font-size:12px}
+  .lang{padding:5px 11px;font-size:14px}
+  .pill{padding:2px 8px} .sync{font-size:12px}
+  .remind{padding:5px 10px;font-size:13px;border-radius:10px}
+  .balance{padding:5px 10px;font-size:12px} .balance b{font-size:14px}
+  .tile{gap:2px;border-radius:18px} .tile .em{font-size:clamp(28px,9vw,36px)} .tile small{display:none}
+  .home{gap:7px;padding:7px}
+}
