@@ -59,6 +59,8 @@ async function buildTemplate(truck, month) {
     tarifKm: src.tarifKm || 0, prixLitre: src.prixLitre || 0, fromPrevious: prev ? prev.month : null };
 }
 
+export const DRIVER_DEMO_EMAIL = 'chauffeur.demo@demo.local';
+
 export function buildRouter() {
   const r = Router();
 
@@ -68,6 +70,14 @@ export function buildRouter() {
     const { email, password } = z.object({ email: z.string().email(), password: z.string().min(1) }).parse(req.body);
     const user = await User.findOne({ email: email.toLowerCase() });
     if (!user || user.actif === false || !(await check(password, user.passwordHash))) return res.status(401).json({ error: 'Email ou mot de passe incorrect' });
+    res.json({ token: signToken(user), user: publicUser(user) });
+  }));
+  // Instance de démonstration uniquement (DRIVER_DEMO=1) : le téléphone entre directement comme « chauffeur démo », sans identifiants.
+  // Partout ailleurs la route répond 404. Elle ne connecte JAMAIS qu'au compte chauffeur démo, jamais à un autre compte.
+  r.post('/auth/driver-demo', loginLimiter, wrap(async (_req, res) => {
+    if (process.env.DRIVER_DEMO !== '1') return res.status(404).json({ error: 'Introuvable' });
+    const user = await User.findOne({ email: DRIVER_DEMO_EMAIL, role: 'chauffeur', actif: { $ne: false } });
+    if (!user) return res.status(404).json({ error: 'Chauffeur démo absent' });
     res.json({ token: signToken(user), user: publicUser(user) });
   }));
   r.get('/schema', (_req, res) => res.json(PLAN));

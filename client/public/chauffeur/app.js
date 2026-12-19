@@ -376,7 +376,10 @@ async function doLogin(email, password) {
 async function logout(expired = false) {
   if (S.demo) { S.wiz = null; S.screen = 'home'; render(); return; }   // démo : pas de session à fermer
   if (!expired && pendingCount() && !window.confirm(t('logout_pending'))) return;
-  store.set(K.token, null); store.set(K.me, null); S.me = null; S.logs = []; S.wiz = null; S.screen = 'login'; S.loginErr = expired ? t('session_expired') : ''; render();
+  store.set(K.token, null); store.set(K.me, null); S.me = null; S.logs = []; S.wiz = null; S.screen = 'login'; S.loginErr = expired ? t('session_expired') : '';
+  // Serveur de démonstration : on rentre aussitôt comme chauffeur démo (un serveur normal répond 404 et l'écran de connexion reste).
+  try { const r = await api('/auth/driver-demo', { method: 'POST' }); if (r.token) { store.set(K.token, r.token); return boot(); } } catch { /* connexion normale */ }
+  render();
 }
 
 /* ---------- Assistant (parcours pas à pas) ---------- */
@@ -588,6 +591,8 @@ function render() {
 }
 async function boot() {
   try { S.demo = await isDemo(); } catch { S.demo = false; }
+  // Serveur de démonstration (DRIVER_DEMO=1) : entrée directe comme « chauffeur démo », sans identifiants. Un serveur normal répond 404 et on garde l'écran de connexion.
+  if (!S.demo && !store.get(K.token)) { try { const r = await api('/auth/driver-demo', { method: 'POST' }); if (r.token) store.set(K.token, r.token); } catch { /* connexion normale */ } }
   if (S.demo && !store.get(K.token)) store.set(K.token, 'demo');   // démo sans serveur : pas d'identifiants, on entre directement
   if (!store.get(K.token)) { S.screen = 'login'; return render(); }
   S.me = store.get(K.me); S.screen = S.me ? 'home' : 'boot'; render();
