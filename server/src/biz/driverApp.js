@@ -200,6 +200,14 @@ export function mountDriverApp(r) {
     const log = await DriverLog.findById(req.params.id).lean(); if (!log) throw httpError(404, 'Relevé introuvable');
     await sendStored(res, log.photos?.[Number(req.params.n)]);
   }));
+  /** Commentaire du bureau sur un relevé (anomalie, précision demandée, consigne…) : horodaté et signé, jamais effaçable. */
+  r.post('/driver-logs/:id/commentaire', requireRole('saisie'), wrap(async (req, res) => {
+    if (!isId(req.params.id)) throw httpError(400, 'Identifiant invalide');
+    const { texte } = z.object({ texte: zText(500).refine((t) => t.trim().length > 0, 'Commentaire vide') }).parse(req.body);
+    const log = await DriverLog.findById(req.params.id); if (!log) throw httpError(404, 'Relevé introuvable');
+    log.commentaires.push({ at: new Date(), par: req.user.nom || req.user.email, texte: texte.trim() }); await log.save();
+    res.status(201).json({ commentaires: log.commentaires });
+  }));
   r.post('/driver-logs/:id/valider', requireRole('saisie'), wrap(async (req, res) => {
     if (!isId(req.params.id)) throw httpError(400, 'Identifiant invalide');
     const log = await DriverLog.findById(req.params.id).populate('employe', 'nom'); if (!log) throw httpError(404, 'Relevé introuvable');
@@ -211,7 +219,7 @@ export function mountDriverApp(r) {
       if (known) {
         known.meta = { ...(known.meta || {}), kmCompteur: known.meta?.kmCompteur || log.km || 0, chauffeur: known.meta?.chauffeur || log.employe?.nom || '', driverLogId: String(log._id) };
         known.markModified('meta'); known.historique.push({ at: new Date(), par: req.user.nom || req.user.email, action: 'modification', avant: { driverLogId: null } }); await known.save();
-        log.operation = known._id; log.valide = true; await log.save();
+        log.operation = known._id; log.valide = true; log.validation = { at: new Date(), par: req.user.nom || req.user.email }; await log.save();
         return res.json({ ok: true, operation: known._id, fusion: true });
       }
       const op = await Operation.create({
@@ -222,7 +230,7 @@ export function mountDriverApp(r) {
       log.operation = op._id;
     }
     if (log.type === 'evenement' && log.action === 'frais') await addExpenseToMission(log);
-    log.valide = true; await log.save();
+    log.valide = true; log.validation = { at: new Date(), par: req.user.nom || req.user.email }; await log.save();
     res.json({ ok: true, operation: log.operation });
   }));
 }

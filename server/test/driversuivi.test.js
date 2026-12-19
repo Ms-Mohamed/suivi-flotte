@@ -61,3 +61,14 @@ test('daily monitoring: one card per driver with state, km, costs, advance left 
   assert.equal(s.kpis.urgences, 1);
   assert.equal((await get('driver-suivi', D)).status, 403, 'a driver cannot see the monitoring board');
 });
+
+test('office controls: validation is signed and dated, comments are signed, cannot be empty, and are office-only', async () => {
+  const log = ok(await post('driver/logs', { type: 'plein', litres: 120, km: 120400, clientId: 'c-ctl' }, D), 201);
+  const c = ok(await post(`driver-logs/${log._id}/commentaire`, { texte: '  Ticket illisible, merci de renvoyer  ' }), 201);
+  assert.equal(c.commentaires.length, 1); assert.equal(c.commentaires[0].texte, 'Ticket illisible, merci de renvoyer'); assert.ok(c.commentaires[0].par && c.commentaires[0].at);
+  assert.equal((await post(`driver-logs/${log._id}/commentaire`, { texte: '   ' })).status, 400);
+  assert.equal((await post(`driver-logs/${log._id}/commentaire`, { texte: 'x' }, D)).status, 403, 'a driver cannot comment as the office');
+  ok(await post(`driver-logs/${log._id}/valider`, {}));
+  const l = ok(await get(`driver-logs?employe=${emp}`)).items.find((x) => x._id === log._id);
+  assert.equal(l.valide, true); assert.ok(l.validation.par && l.validation.at); assert.equal(l.commentaires.length, 1);
+});

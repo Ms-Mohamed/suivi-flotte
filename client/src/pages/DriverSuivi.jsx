@@ -1,11 +1,11 @@
-// Bureau : suivi du jour des chauffeurs — une carte par chauffeur (service, km, gasoil, frais, avance restante, urgences, messages).
+// Bureau : tableau de bord du jour des chauffeurs — une carte par chauffeur ; un clic ouvre sa page complète (DriverDay.jsx).
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Banknote, Phone, Fuel, Wallet, Camera, AlertTriangle, MessageSquare, RefreshCw } from 'lucide-react';
-import { api, getToken } from '../api.js';
-import { Spinner, useToast } from '../components.jsx';
+import { useNavigate } from 'react-router-dom';
+import { AlertTriangle, Camera, ChevronLeft, ChevronRight, Fuel, MessageSquare, Phone, RefreshCw, Wallet } from 'lucide-react';
+import { api } from '../api.js';
+import { Kpi, Spinner, useToast } from '../components.jsx';
 import { Pill } from '../crud.jsx';
-import { n2, fmtDate, L } from '../format.js';
+import { n2, L } from '../format.js';
 
 const REFRESH_MS = 30000;
 const ETAT = {
@@ -13,130 +13,69 @@ const ETAT = {
   termine: ['', L('Shift ended', 'Service terminé')], absent: ['warn', L('No news today', 'Aucune nouvelle')],
 };
 const todayIso = () => new Date().toISOString().slice(0, 10);
+const shiftDay = (iso, delta) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + delta); return d.toISOString().slice(0, 10); };
+const initials = (n = '') => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+const km = (v) => Math.round(v || 0).toLocaleString('fr-FR');
 
 function Card({ c, onOpen }) {
   const [tone, label] = ETAT[c.etat] || ['', c.etat || ''];
-  const sos = (c.urgences || []).length > 0;
+  const urgences = c.urgences || [];
+  const pct = c.avance ? Math.min(100, Math.round((c.frais / c.avance) * 100)) : 0;
   return (
-    <div className={`card suivi-card${sos ? ' suivi-sos' : ''}`} role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
-      <div className="suivi-head">
-        <div><strong>{c.employe.nom}</strong><div className="muted small">{c.truck || L('no truck', 'sans camion')}{c.dossiers?.[0] ? ` · ${c.dossiers.map((d) => d.ref).join(', ')}` : ''}</div></div>
+    <div className={`card sb-card${urgences.length ? ' sos' : ''}`} role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
+      <div className="sb-head">
+        <span className="dd-avatar">{initials(c.employe.nom)}</span>
+        <div className="sb-name"><strong>{c.employe.nom}</strong><span className="muted">{c.truck || L('no truck', 'sans camion')}{c.dossiers?.[0] ? ` · ${c.dossiers.map((d) => d.ref).join(', ')}` : ''}</span></div>
         <Pill tone={tone}>{label}</Pill>
       </div>
-      {sos && (c.urgences || []).map((u) => (
-        <div key={u._id} className="suivi-alert"><AlertTriangle size={16} /> {u.heure} — <strong>{u.genre}</strong> {u.roule ? L('(can still drive)', '(peut rouler)') : L('(IMMOBILISED)', '(IMMOBILISÉ)')}{u.note ? ` · ${u.note}` : ''}</div>
-      ))}
-      <div className="suivi-grid">
-        <div><span className="suivi-lab">{L('Started', 'Début')}</span><b>{c.debutHeure || '—'}</b></div>
-        <div><span className="suivi-lab">{L('Km start → last', 'Km début → dernier')}</span><b>{c.kmDebut ? `${Math.round(c.kmDebut).toLocaleString('fr-FR')} → ${Math.round(c.kmDernier).toLocaleString('fr-FR')}` : '—'}</b></div>
-        <div><span className="suivi-lab"><Fuel size={14} />{L('Diesel', 'Gasoil')}</span><b>{c.litres ? `${n2(c.litres)} L` : '—'}</b></div>
-        <div><span className="suivi-lab"><Wallet size={14} />{L('Expenses', 'Frais')}</span><b>{n2(c.frais)} MAD{c.fraisEur ? ` + ${n2(c.fraisEur)} €` : ''}</b></div>
-        <div><span className="suivi-lab"><Banknote size={14} />{L('Advance left', 'Avance restante')}</span><b className={c.reste < 0 ? 'neg' : ''}>{c.avance ? `${n2(c.reste)} / ${n2(c.avance)}` : '—'}</b></div>
-        <div><span className="suivi-lab"><Camera size={14} />Photos</span><b>{c.photos}</b></div>
+      {urgences.map((u) => <div key={u._id} className="sb-alert"><AlertTriangle size={16} /><span>{u.heure} — <b>{u.genre}</b> {u.roule ? L('(can still drive)', '(peut rouler)') : L('(IMMOBILISED)', '(IMMOBILISÉ)')}{u.note ? ` · ${u.note}` : ''}</span></div>)}
+      <div className="sb-stats">
+        <div><span className="sb-lab">{L('Started', 'Début')}</span><b>{c.debutHeure || '—'}</b></div>
+        <div><span className="sb-lab">{L('Km', 'Km')}</span><b>{c.kmDebut ? `${km(c.kmDernier - c.kmDebut)} km` : '—'}</b></div>
+        <div><span className="sb-lab"><Fuel size={14} />{L('Diesel', 'Gasoil')}</span><b>{c.litres ? `${n2(c.litres)} L` : '—'}</b></div>
+        <div><span className="sb-lab"><Wallet size={14} />{L('Expenses', 'Frais')}</span><b>{n2(c.frais)} MAD{c.fraisEur ? ` + ${n2(c.fraisEur)} €` : ''}</b></div>
+        <div><span className="sb-lab"><Camera size={14} />Photos</span><b>{c.photos || 0}</b></div>
+        <div><span className="sb-lab"><MessageSquare size={14} />{L('Entries', 'Relevés')}</span><b>{c.releves}</b></div>
       </div>
-      {(c.messages || []).map((m, i) => <div key={i} className="suivi-msg"><MessageSquare size={14} /> {m.heure} — {m.texte}</div>)}
-      <div className="suivi-foot muted small">
-        <span className="suivi-more">{L('Open the day ›', 'Voir la journée ›')}</span>
-        {c.derniere ? `${L('Last sign of life', 'Dernier signe')} ${c.derniere.heure}` : L('Nothing received today', 'Rien reçu aujourd’hui')} · {c.releves} {L('entries', 'relevés')}
+      {c.avance > 0 && <div><div className="dd-bar"><span className={c.reste < 0 ? 'over' : ''} style={{ width: `${pct}%` }} /></div><div className="sb-adv"><span>{L('Advance left', 'Avance restante')}</span><b className={c.reste < 0 ? 'neg' : ''}>{n2(c.reste)} / {n2(c.avance)} MAD</b></div></div>}
+      {(c.messages || []).slice(-1).map((m, i) => <div key={i} className="sb-msg"><MessageSquare size={14} /> <span>{m.heure} — {m.texte}</span></div>)}
+      <div className="sb-foot">
+        <span className="muted">{c.derniere ? `${L('Last sign', 'Dernier signe')} ${c.derniere.heure}` : L('Nothing received', 'Rien reçu')}</span>
         {c.aValider > 0 && <Pill tone="warn">{c.aValider} {L('to validate', 'à valider')}</Pill>}
-        {c.employe.telephone && <a className="row-link suivi-tel" onClick={(e) => e.stopPropagation()} href={`tel:${c.employe.telephone}`}><Phone size={13} /> {c.employe.telephone}</a>}
+        {c.employe.telephone && <a className="row-link sb-tel" onClick={(e) => e.stopPropagation()} href={`tel:${c.employe.telephone}`}><Phone size={13} /> {c.employe.telephone}</a>}
+        <span className="sb-open">{L('Open the day', 'Voir la journée')} ›</span>
       </div>
     </div>
   );
 }
 
-
-function Thumb({ log, n, onOpen }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    let live = true, made = '';
-    fetch(`/api/driver-logs/${log._id}/photos/${n}`, { headers: { Authorization: `Bearer ${getToken()}` } })
-      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('photo'))))
-      .then((b) => { made = URL.createObjectURL(b); if (live) setUrl(made); }).catch(() => {});
-    return () => { live = false; if (made) URL.revokeObjectURL(made); };
-  }, [log._id, n]);
-  return url ? <button type="button" className="suivi-thumb" onClick={() => onOpen(url)}><img src={url} alt={L('Driver photo', 'Photo du chauffeur')} /></button> : <div className="suivi-thumb suivi-thumb-wait"><Spinner /></div>;
-}
-
-function Entry({ l, labelOf, summary, canWrite, onValidate, onOpenPhoto }) {
-  const bits = [l.km ? `${Math.round(l.km)} km` : '', l.type === 'plein' ? `${n2(l.litres)} L ${l.produit}${l.montant ? ` · ${n2(l.montant)} MAD` : ''}` : '', l.type === 'evenement' && l.montant ? `${n2(l.montant)} ${String(l.data?.devise).toLowerCase() === 'eur' ? '€' : 'MAD'}` : '',
-    l.reservoir ? `${L('tank', 'réservoir')} ${l.reservoir} %` : '', summary(l.data)].filter(Boolean).join(' · ');
-  return (
-    <div className="suivi-entry">
-      <div className="suivi-time">{l.heure || '—'}</div>
-      <div className="suivi-body">
-        <div className="suivi-title"><strong>{labelOf(l)}</strong> {l.mission?.ref && <span className="muted small">{l.mission.ref}</span>}
-          {l.valide ? <Pill tone="pos">{L('Validated', 'Validé')}</Pill> : canWrite && (l.type === 'plein' || l.action === 'frais') ? <button className="btn" onClick={() => onValidate(l)}>{L('Validate', 'Valider')}</button> : null}</div>
-        {bits && <div>{bits}</div>}
-        {l.note && <div className="suivi-note">“{l.note}”</div>}
-        {l.type === 'controle' && <div className="muted small">{['authorisations', 'cmr', 'ma', 'tryptique'].map((k) => `${l.checklist?.[k] ? '✔' : '✘'} ${k}`).join('  ')}</div>}
-        {l.photos.length > 0 && <div className="suivi-thumbs">{l.photos.map((_, i) => <Thumb key={i} log={l} n={i} onOpen={onOpenPhoto} />)}</div>}
-      </div>
-    </div>
-  );
-}
-
-/** Page complète d'un chauffeur pour un jour : résumé, puis chronologie de tout ce qu'il a envoyé, avec photos en grand. */
-export function DriverDayPage({ labelOf, summary, canWrite }) {
-  const { emp } = useParams(); const [qs, setQs] = useSearchParams(); const toast = useToast();
-  const date = qs.get('date') || todayIso();
-  const [logs, setLogs] = useState(null); const [card, setCard] = useState(null); const [big, setBig] = useState('');
-  const load = useCallback(async () => {
-    try {
-      const [l, s] = await Promise.all([api(`/driver-logs?employe=${emp}&from=${date}&to=${date}`), api(`/driver-suivi?date=${date}`)]);
-      setLogs(l.items.slice().reverse()); setCard(s.items.find((i) => i.employe._id === emp) || null);
-    } catch (e) { toast(e.message, 'err'); }
-  }, [emp, date, toast]);
-  useEffect(() => { setLogs(null); load(); const t = setInterval(load, REFRESH_MS); return () => clearInterval(t); }, [load]);
-  const validate = async (l) => {
-    if (!window.confirm(l.type === 'plein' ? L('Validate this fill-up? It will be booked as diesel for the truck.', 'Valider ce plein ? Il sera enregistré en gasoil pour le camion.') : L('Validate this expense? It will be added to the dossier costs.', 'Valider ce frais ? Il sera ajouté aux coûts du dossier.'))) return;
-    try { await api(`/driver-logs/${l._id}/valider`, { method: 'POST' }); toast(L('Validated', 'Validé')); await load(); } catch (e) { toast(e.message, 'err'); }
-  };
-  const [tone, label] = (card && ETAT[card.etat]) || ['', card?.etat || ''];
-  return (
-    <div className="suivi-page">
-      <Link className="row-link" to="/application-chauffeurs"><ArrowLeft size={15} /> {L('All drivers', 'Tous les chauffeurs')}</Link>
-      <div className="page-head"><div><h1>{card?.employe.nom || L('Driver', 'Chauffeur')} {card && <Pill tone={tone}>{label}</Pill>}</h1>
-        <p className="muted">{[card?.truck, card?.dossiers.map((d) => `${d.ref} · ${d.client}`).join(', '), fmtDate(date)].filter(Boolean).join(' — ')}</p></div>
-        <div className="head-actions"><input type="date" value={date} max={todayIso()} onChange={(e) => e.target.value && setQs({ date: e.target.value })} />{card?.employe.telephone && <a className="btn" href={`tel:${card.employe.telephone}`}><Phone size={15} /> {card.employe.telephone}</a>}</div></div>
-      {card && (
-        <div className="kpi-row">
-          {[[L('Started', 'Début'), card.debutHeure || '—'], [L('Km', 'Km'), card.kmDebut ? `${Math.round(card.kmDebut).toLocaleString('fr-FR')} → ${Math.round(card.kmDernier).toLocaleString('fr-FR')}` : '—'], [L('Diesel', 'Gasoil'), card.litres ? `${n2(card.litres)} L` : '—'],
-            [L('Expenses', 'Frais'), `${n2(card.frais)} MAD`], [L('Advance left', 'Avance restante'), card.avance ? `${n2(card.reste)} / ${n2(card.avance)}` : '—', card.reste < 0 ? 'neg' : ''], ['Photos', card.photos], [L('Emergencies', 'Urgences'), card.urgences.length, card.urgences.length ? 'neg' : '']].map(([lab, v, t]) => (
-            <div key={lab} className={`card kpi ${t || ''}`}><span className="muted small">{lab}</span><strong>{v}</strong></div>))}
-        </div>
-      )}
-      <div className="card suivi-daycard">
-        {!logs ? <div className="center"><Spinner /></div> : !logs.length ? <p className="muted">{L('Nothing received that day.', 'Rien reçu ce jour-là.')}</p>
-          : <div className="suivi-timeline">{logs.map((l) => <Entry key={l._id} l={l} labelOf={labelOf} summary={summary} canWrite={canWrite} onValidate={validate} onOpenPhoto={setBig} />)}</div>}
-      </div>
-      {big && <div className="suivi-lightbox" onClick={() => setBig('')} role="presentation"><img src={big} alt={L('Driver photo', 'Photo du chauffeur')} /></div>}
-    </div>
-  );
-}
-
-export default function DriverSuivi({ onOpenLogs }) {
-  const toast = useToast();
-  const [date, setDate] = useState(todayIso()); const [data, setData] = useState(null); const nav = useNavigate();
-  const load = useCallback(async () => {
-    try { setData(await api(`/driver-suivi?date=${date}`)); } catch (e) { toast(e.message, 'err'); }
-  }, [date, toast]);
+export default function DriverSuivi({ tabs, onOpenLogs }) {
+  const toast = useToast(); const nav = useNavigate();
+  const [date, setDate] = useState(todayIso()); const [data, setData] = useState(null);
+  const load = useCallback(async () => { try { setData(await api(`/driver-suivi?date=${date}`)); } catch (e) { toast(e.message, 'err'); } }, [date, toast]);
   useEffect(() => { setData(null); load(); const t = setInterval(load, REFRESH_MS); return () => clearInterval(t); }, [load]);
   const k = data?.kpis || {}; const items = data?.items || [];
   return (
-    <div className="suivi-page">
-      <div className="page-head"><div><h1>{L('Driver follow-up', 'Suivi des chauffeurs')}</h1><p className="muted">{L('What each driver did today — refreshed every 30 s', 'Ce que chaque chauffeur a fait aujourd’hui — mis à jour toutes les 30 s')}</p></div>
-        <div className="head-actions"><input type="date" value={date} max={todayIso()} onChange={(e) => e.target.value && setDate(e.target.value)} /><button className="btn" onClick={load}><RefreshCw size={15} /></button></div></div>
+    <div className="page">
+      <div className="page-head">
+        <div><h1>{L('Driver follow-up', 'Suivi des chauffeurs')}</h1><p className="muted">{L('What each driver did today — refreshed every 30 seconds', 'Ce que chaque chauffeur a fait — mis à jour toutes les 30 secondes')}</p></div>
+        <div className="head-actions">{tabs}
+          <div className="dd-datenav"><button className="icon-btn" onClick={() => setDate(shiftDay(date, -1))} aria-label={L('Previous day', 'Jour précédent')}><ChevronLeft size={18} /></button>
+            <input type="date" value={date} max={todayIso()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+            <button className="icon-btn" disabled={date >= todayIso()} onClick={() => setDate(shiftDay(date, 1))} aria-label={L('Next day', 'Jour suivant')}><ChevronRight size={18} /></button></div>
+          <button className="btn" onClick={load} aria-label={L('Refresh', 'Actualiser')}><RefreshCw size={15} /></button></div>
+      </div>
       {!data ? <div className="center"><Spinner /></div> : (
         <>
-          <div className="kpi-row">
-            {[[L('Drivers', 'Chauffeurs'), k.chauffeurs], [L('On duty', 'En service'), k.enService], [L('No news', 'Sans nouvelle'), k.absents, k.absents ? 'warn' : ''], [L('Emergencies', 'Urgences'), k.urgences, k.urgences ? 'neg' : ''],
-              [L('To validate', 'À valider'), k.aValider, k.aValider ? 'warn' : ''], [L('Diesel (L)', 'Gasoil (L)'), n2(k.litres)], [L('Expenses (MAD)', 'Frais (MAD)'), n2(k.frais)]].map(([lab, v, tone]) => (
-              <div key={lab} className={`card kpi ${tone || ''}`}><span className="muted small">{lab}</span><strong>{v}</strong></div>))}
-          </div>
-          {k.aValider > 0 && onOpenLogs && <p><button className="btn primary" onClick={onOpenLogs}>{L('Review and validate entries', 'Voir et valider les relevés')}</button></p>}
-          {!items.length ? <p className="muted">{L('No driver yet. Create a "Driver" user linked to an employee.', 'Aucun chauffeur. Créez un utilisateur « Chauffeur » lié à un employé.')}</p>
-            : <div className="suivi-list">{items.map((c) => <Card key={c.employe._id} c={c} onOpen={() => nav(`/application-chauffeurs/${c.employe._id}?date=${date}`)} />)}</div>}
+          <section className="kpis sb-kpis">
+            <Kpi label={L('Drivers', 'Chauffeurs')} value={k.chauffeurs ?? 0} sub={`${k.enService ?? 0} ${L('on duty', 'en service')}`} />
+            <Kpi label={L('No news', 'Sans nouvelle')} value={k.absents ?? 0} tone={k.absents ? 'neg' : ''} />
+            <Kpi label={L('Emergencies', 'Urgences')} value={k.urgences ?? 0} tone={k.urgences ? 'neg' : ''} />
+            <Kpi label={L('To validate', 'À valider')} value={k.aValider ?? 0}>{k.aValider > 0 && onOpenLogs && <button className="chip-btn" onClick={onOpenLogs}>{L('Review', 'Voir la liste')}</button>}</Kpi>
+            <Kpi label={L('Diesel', 'Gasoil')} value={`${n2(k.litres)} L`} sub={`${n2(k.frais)} MAD ${L('expenses', 'de frais')}`} />
+          </section>
+          {!items.length ? <div className="empty"><h3>{L('No driver yet', 'Aucun chauffeur')}</h3><p>{L('Create a "Driver" user linked to an employee.', 'Créez un utilisateur « Chauffeur » lié à un employé.')}</p></div>
+            : <div className="sb-list">{items.map((c) => <Card key={c.employe._id} c={c} onOpen={() => nav(`/application-chauffeurs/${c.employe._id}?date=${date}`)} />)}</div>}
         </>
       )}
     </div>

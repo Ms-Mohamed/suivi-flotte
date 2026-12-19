@@ -9,7 +9,8 @@ import { Pill } from '../crud.jsx';
 import { n2, fmtDate, L } from '../format.js';
 import { ReportPage } from './common.jsx';
 import { MAX_UPLOAD, SubTabs } from './shared.jsx';
-import DriverSuivi, { DriverDayPage } from './DriverSuivi.jsx';
+import DriverSuivi from './DriverSuivi.jsx';
+import { DriverDayPage } from './DriverDay.jsx';
 
 export const LOG_TYPES = {
   debut: [L('Start of shift', 'Début de service'), Play], fin: [L('End of shift', 'Fin de service'), Square], controle: [L('Truck / trailer check', 'Contrôle camion / remorque'), ClipboardCheck],
@@ -133,7 +134,7 @@ export function DriverLogsOffice() {
     try { await api(`/driver-logs/${l._id}/valider`, { method: 'POST' }); toast(L('Validated', 'Validé')); setN((x) => x + 1); } catch (e) { toast(e.message, 'err'); }
   };
   const tabs = <SubTabs value={tab} onChange={setTab} items={[['suivi', L('Today', 'Suivi du jour')], ['releves', L('Entries', 'Relevés')], ['km', L('Km sheet', 'Fiche km')]]} />;
-  if (tab === 'suivi') return <><div className="subtabs-wrap">{tabs}</div><DriverSuivi onOpenLogs={() => setTab('releves')} /></>;
+  if (tab === 'suivi') return <DriverSuivi tabs={tabs} onOpenLogs={() => setTab('releves')} />;
   if (tab === 'km') {
     return (
       <ReportPage key="km" title={L('Application drivers — km sheet', 'Application chauffeurs — fiche km')} subtitle={L('Odometer at start and end of shift, per driver, truck and day', 'Compteur en début et fin de service, par chauffeur, camion et jour')} endpoint="/driver-logs/fiche-km" dateFrom tabs={tabs}
@@ -159,5 +160,5 @@ export function DriverLogsOffice() {
 /** Page complète d'un chauffeur (route /application-chauffeurs/:emp). */
 export function DriverDayOffice() {
   const { user } = useApp();
-  return <DriverDayPage canWrite={user.role === 'admin' || user.role === 'saisie'} summary={dataSummary} labelOf={(l) => (l.type === 'evenement' ? (ACTIONS[l.action] || l.action) : OFFICE_TYPES[l.type]?.[0])} />;
+  return <DriverDayPage canWrite={user.role === 'admin' || user.role === 'saisie'} />;
 }

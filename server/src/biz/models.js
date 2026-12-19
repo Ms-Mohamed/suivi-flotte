@@ -142,6 +142,7 @@ export const DriverLog = make('DriverLog', {
   km: money, reservoir: money, litres: money, montant: money, produit: { type: String, enum: ['diesel', 'adblue'], default: 'diesel' },
   checklist: { authorisations: { type: Boolean, default: false }, cmr: { type: Boolean, default: false }, ma: { type: Boolean, default: false }, tryptique: { type: Boolean, default: false } },
   note: str(), photos: [fileRef], valide: { type: Boolean, default: false }, operation: ref('Operation', { default: null }),
+  validation: { at: Date, par: str() }, commentaires: [{ _id: false, at: Date, par: str(), texte: str() }],   // contrôle du bureau : qui a validé et quand, et commentaires sur le relevé
 }, [[{ employe: 1, clientId: 1 }, { unique: true, partialFilterExpression: { clientId: { $gt: '' } } }]]);
 
 export const BIZ_MODELS = { DocumentAdmin, ReleveBancaire, TmsaAction, Transporteur, HvDossier, DriverLog, Counter, Client, Fournisseur, SousTraitant, VehiculeST, Article, Mission, Location, DocumentVehicule, Panne, Piece, MouvementPiece, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Achat, PaiementFournisseur, PaiementST, Employe, Contrat, Pointage, Avance, PrimeRetenue, Bulletin };
