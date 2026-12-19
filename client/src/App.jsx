@@ -33,7 +33,6 @@ import * as DOS from './pages/Dossiers.jsx';
 import { AdminDocuments, DocumentAlerts } from './pages/AdminDocs.jsx';
 import { TruckCosts, GlobalCosts, FuelInvoices } from './pages/Couts.jsx';
 import { ReleveBancaire, Tmsa } from './pages/Tresorerie.jsx';
-import HvHolland from './pages/Hv.jsx';
 import { DriverApp, DriverLogsOffice, DriverDayOffice } from './pages/DriverApp.jsx';
 
 const AppCtx = createContext(null);
@@ -142,7 +141,6 @@ function Shell() {
           <Route path="factures-carburant" element={<FuelInvoices />} />
           <Route path="application-chauffeurs" element={<DriverLogsOffice />} />
           <Route path="application-chauffeurs/:emp" element={<DriverDayOffice />} />
-          <Route path="hv-holland" element={<HvHolland />} />
           <Route path="avoirs" element={<Com.Avoirs />} />
           <Route path="paiements" element={<Com.Paiements />} />
           <Route path="releve-reglements" element={<Com.ReleveReglements />} />

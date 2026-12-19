@@ -110,7 +110,6 @@ const PHASES = {
   2: ['Alarms & documents', 'Alarmes & documents'],
   3: ['Costs', 'Coûts'],
   4: ['Deplacement, control cash & TMSA', 'Déplacement, contrôle caisse & TMSA'],
-  5: ['HV Holland', 'HV Holland'],
   6: ['Driver app', 'Application chauffeurs'],
 };
 
@@ -139,7 +138,7 @@ export function Allarms({ role }) {
   return (
     <>
       <AlertesVehicules />
-      <DocumentAlerts title={IS_EN ? 'Document alarms — drivers, office, carriers' : 'Alarmes documents — chauffeurs, bureau, transporteurs'} />
+      <DocumentAlerts title={IS_EN ? 'Document alarms — drivers and office' : 'Alarmes documents — chauffeurs et bureau'} />
       {role === 'admin' && <AlertesRH />}
     </>
   );

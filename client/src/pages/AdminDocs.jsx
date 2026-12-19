@@ -1,4 +1,4 @@
-// Documents chauffeurs (passeport, visa, CNSS…), documents du bureau (juridique, leasing, CNSS, assurance, licence) et transporteurs, avec alarmes d'expiration.
+// Documents chauffeurs (passeport, visa, CNSS…), documents du bureau (juridique, leasing, CNSS, assurance, licence) avec alarmes d'expiration.
 import React from 'react';
 import { Paperclip, XCircle } from 'lucide-react';
 import { api, download, upload } from '../api.js';
@@ -11,15 +11,13 @@ import { ACCEPT_DOCS, DocStatusPill, pickFile, tooBig } from './shared.jsx';
 export const ADMIN_DOC_TYPES = {
   chauffeur: [['passeport', L('Passport', 'Passeport')], ['visa', 'Visa'], ['cnss', 'CNSS'], ['permis', L('Driving licence', 'Permis de conduire')], ['carte_pro', L('Professional card', 'Carte professionnelle')], ['autre', L('Other', 'Autre')]],
   bureau: [['juridique', L('Legal documents', 'Documents juridiques')], ['leasing', L('Leasing contract', 'Contrat de leasing')], ['cnss', 'CNSS'], ['assurance', L('Insurance', 'Assurance')], ['licence_transport', L('Transport license', 'Licence de transport')], ['autre', L('Other', 'Autre')]],
-  transporteur: [['licence', L('License', 'Licence')], ['assurance', L('Insurance', 'Assurance')], ['autre', L('Other', 'Autre')]],
 };
 const STATUS_FILTER = [['alerte', L('To watch', 'À surveiller')], ['expire', L('Expired', 'Expirés')]];
 const TITLES = {
   chauffeur: [L('Driver documents', 'Documents chauffeurs'), L('Passport, visa, CNSS, driving licence… with scan and expiry alarms', 'Passeport, visa, CNSS, permis… avec scan et alarmes d’expiration')],
   bureau: [L('Office documents', 'Documents du bureau'), L('Legal documents, leasing contracts, CNSS, insurance, transport license', 'Documents juridiques, contrats de leasing, CNSS, assurances, licence de transport')],
-  transporteur: [L('Carrier documents', 'Documents transporteurs'), L('Licenses and insurance of the carriers (HV Holland)', 'Licences et assurances des transporteurs (HV Holland)')],
 };
-const holder = (r) => r.employe?.nom || r.transporteur?.nom || L('Company', 'Société');
+const holder = (r) => r.employe?.nom || L('Company', 'Société');
 
 export function AdminDocuments({ scope }) {
   const toast = useToast();
@@ -32,7 +30,7 @@ export function AdminDocuments({ scope }) {
     try { await api(`/documents-admin/${row._id}/fichier`, { method: 'DELETE' }); toast(L('File removed', 'Fichier retiré')); reload(); } catch (e) { toast(e.message, 'err'); }
   };
   const who = scope === 'chauffeur' ? [{ key: 'employe', label: L('Driver', 'Chauffeur'), type: 'ref', ref: 'chauffeurs', required: true }]
-    : scope === 'transporteur' ? [{ key: 'transporteur', label: L('Carrier', 'Transporteur'), type: 'ref', ref: { url: '/transporteurs?limit=1000', label: (o) => o.nom }, required: true }] : [];
+    : [];
   return (
     <div translate="no">
       <CrudPage title={title} subtitle={subtitle} endpoint="/documents-admin" extraQuery={{ scope }} addLabel={L('New document', 'Nouveau document')} defaults={{ scope, type: ADMIN_DOC_TYPES[scope][0][0] }}
@@ -40,7 +38,7 @@ export function AdminDocuments({ scope }) {
         kpis={(d) => [{ label: L('Documents', 'Documents'), value: d.kpis?.total ?? 0 }, { label: L('Expired', 'Expirés'), value: d.kpis?.expire ?? 0, tone: d.kpis?.expire ? 'neg' : '' }, { label: L('≤ 7 days', '≤ 7 jours'), value: d.kpis?.j7 ?? 0, tone: d.kpis?.j7 ? 'neg' : '' }, { label: L('≤ 30 days', '≤ 30 jours'), value: (d.kpis?.j15 ?? 0) + (d.kpis?.j30 ?? 0) }]}
         fields={[{ key: 'scope', label: 'scope', hidden: true, default: scope }, ...who, { key: 'type', label: L('Document type', 'Type de document'), type: 'select', options: ADMIN_DOC_TYPES[scope] }, { key: 'numero', label: L('Number', 'Numéro') },
           { key: 'dateEmission', label: L('Issue date', "Date d'émission"), type: 'date' }, { key: 'dateExpiration', label: L('Expiry date', "Date d'expiration"), type: 'date' }, { key: 'observation', label: L('Note', 'Observation'), type: 'textarea' }]}
-        columns={[...(scope === 'bureau' ? [] : [{ label: scope === 'chauffeur' ? L('Driver', 'Chauffeur') : L('Carrier', 'Transporteur'), render: (r) => <strong>{holder(r)}</strong> }]), { label: 'Type', render: (r) => r.typeLabel }, { label: L('Number', 'Numéro'), render: (r) => r.numero || '—' },
+        columns={[...(scope === 'bureau' ? [] : [{ label: L('Driver', 'Chauffeur'), render: (r) => <strong>{holder(r)}</strong> }]), { label: 'Type', render: (r) => r.typeLabel }, { label: L('Number', 'Numéro'), render: (r) => r.numero || '—' },
           { label: L('Expiry', 'Expiration'), render: (r) => fmtDate(r.dateExpiration) || '—' }, { label: L('Status', 'État'), render: (r) => <DocStatusPill r={r} /> },
           { label: 'Scan', render: (r) => (r.aFichier ? <button className="row-link" onClick={() => download(`/documents-admin/${r._id}/fichier`, r.fichierNom || 'document').catch((e) => toast(e.message, 'err'))}>{r.fichierNom || L('Download', 'Télécharger')}</button> : <span className="muted">—</span>) }]}
         rowActions={(r, { reload }) => <>

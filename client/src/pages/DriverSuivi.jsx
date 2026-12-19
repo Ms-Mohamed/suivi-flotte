@@ -8,6 +8,8 @@ import { Pill } from '../crud.jsx';
 import { n2, L } from '../format.js';
 
 const REFRESH_MS = 30000;
+/** Adresse de l'application chauffeur (projet séparé) : VITE_DRIVER_APP_URL au build. Vide = bouton masqué. */
+const DRIVER_APP_URL = import.meta.env.VITE_DRIVER_APP_URL || '';
 const ETAT = {
   en_service: ['pos', L('On duty', 'En service')], actif: ['pos', L('Active', 'Actif')],
   termine: ['', L('Shift ended', 'Service terminé')], absent: ['warn', L('No news today', 'Aucune nouvelle')],
@@ -63,7 +65,7 @@ export default function DriverSuivi({ tabs, onOpenLogs }) {
           <div className="dd-datenav"><button className="icon-btn" onClick={() => setDate(shiftDay(date, -1))} aria-label={L('Previous day', 'Jour précédent')}><ChevronLeft size={18} /></button>
             <input type="date" value={date} max={todayIso()} onChange={(e) => e.target.value && setDate(e.target.value)} />
             <button className="icon-btn" disabled={date >= todayIso()} onClick={() => setDate(shiftDay(date, 1))} aria-label={L('Next day', 'Jour suivant')}><ChevronRight size={18} /></button></div>
-          <a className="btn" href="/chauffeur/" target="_blank" rel="noopener" title={`${window.location.origin}/chauffeur/`}><Smartphone size={15} /> {L('Phone app', 'Application mobile')} <ExternalLink size={13} /></a>
+          {DRIVER_APP_URL && <a className="btn" href={DRIVER_APP_URL} target="_blank" rel="noopener" title={DRIVER_APP_URL}><Smartphone size={15} /> {L('Phone app', 'Application mobile')} <ExternalLink size={13} /></a>}
           <button className="btn" onClick={load} aria-label={L('Refresh', 'Actualiser')}><RefreshCw size={15} /></button></div>
       </div>
       {!data ? <div className="center"><Spinner /></div> : (

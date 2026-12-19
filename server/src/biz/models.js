@@ -107,9 +107,9 @@ export const Bulletin = make('Bulletin', {
   detail: { type: Schema.Types.Mixed, default: {} },
 }, [[{ employe: 1, periode: 1 }, { unique: true }]]);
 
-// ---------- Documents chauffeurs / bureau / transporteurs (alarmes d'expiration) ----------
+// ---------- Documents chauffeurs / bureau (alarmes d'expiration) ----------
 export const DocumentAdmin = make('DocumentAdmin', {
-  scope: { type: String, enum: ['chauffeur', 'bureau', 'transporteur'], required: true, index: true }, employe: ref('Employe', { default: null, index: true }), transporteur: ref('Transporteur', { default: null, index: true }),
+  scope: { type: String, enum: ['chauffeur', 'bureau'], required: true, index: true }, employe: ref('Employe', { default: null, index: true }),
   type: str({ required: true }), numero: str(), dateEmission: day, dateExpiration: day, observation: str(), fichier: { nom: str(), mime: str(), taille: money, chemin: str() },
 });
 // ---------- Contrôle caisse : relevé bancaire ----------
@@ -123,16 +123,6 @@ export const TmsaAction = make('TmsaAction', {
   date: { ...day, index: true }, mission: ref('Mission', { required: true, index: true }), type: str({ required: true }), description: str(), responsable: str(), echeance: day,
   statut: { type: String, enum: ['ouvert', 'clos'], default: 'ouvert' }, cout: money, observation: str(),
 });
-// ---------- HV Holland (commissionnaire) ----------
-export const Transporteur = make('Transporteur', { ...tiers, licence: str(), licenceExpiration: day, assurance: str(), assuranceExpiration: day });
-export const HvDossier = make('HvDossier', {
-  ref: str({ required: true }), date: { ...day, index: true }, clientNom: str({ required: true }), clientAdresse: str(), clientTva: str(), transporteur: ref('Transporteur', { default: null, index: true }),
-  depart: str(), arrivee: str(), dateChargement: day, dateLivraison: day, marchandise: str(),
-  modeVente: { type: String, enum: ['km', 'forfait', 'services'], default: 'forfait' }, km: money, prixKm: money, forfait: money, services: [{ _id: false, libelle: str(), montant: money }],
-  prixVente: money, prixAchat: money, marge: money, devise: str({ default: 'EUR' }), tva: { type: Number, default: 0 },
-  statut: { type: String, enum: ['ouvert', 'facture', 'annule'], default: 'ouvert' }, facture: { numero: str(), date: day, montantHT: money, montantTVA: money, montantTTC: money },
-  documents: [fileRef], observation: str(), historique: [{ _id: false, at: Date, par: str(), action: str(), details: str() }],
-});
 // ---------- Application chauffeurs ----------
 export const DriverLog = make('DriverLog', {
   employe: ref('Employe', { required: true, index: true }), user: ref('User', { default: null }), truck: ref('Truck', { default: null, index: true }), remorque: str(), mission: ref('Mission', { default: null }),
@@ -145,4 +135,4 @@ export const DriverLog = make('DriverLog', {
   validation: { at: Date, par: str() }, commentaires: [{ _id: false, at: Date, par: str(), texte: str() }],   // contrôle du bureau : qui a validé et quand, et commentaires sur le relevé
 }, [[{ employe: 1, clientId: 1 }, { unique: true, partialFilterExpression: { clientId: { $gt: '' } } }]]);
 
-export const BIZ_MODELS = { DocumentAdmin, ReleveBancaire, TmsaAction, Transporteur, HvDossier, DriverLog, Counter, Client, Fournisseur, SousTraitant, VehiculeST, Article, Mission, Location, DocumentVehicule, Panne, Piece, MouvementPiece, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Achat, PaiementFournisseur, PaiementST, Employe, Contrat, Pointage, Avance, PrimeRetenue, Bulletin };
+export const BIZ_MODELS = { DocumentAdmin, ReleveBancaire, TmsaAction, DriverLog, Counter, Client, Fournisseur, SousTraitant, VehiculeST, Article, Mission, Location, DocumentVehicule, Panne, Piece, MouvementPiece, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Achat, PaiementFournisseur, PaiementST, Employe, Contrat, Pointage, Avance, PrimeRetenue, Bulletin };

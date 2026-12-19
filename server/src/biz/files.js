@@ -1,5 +1,5 @@
 // Pièces jointes : contrôle du fichier envoyé (format réel = extension), stockage et renvoi au navigateur.
-// Utilisé par les dossiers, documents chauffeurs / bureau, HV Holland et l'application chauffeurs.
+// Utilisé par les dossiers, documents chauffeurs / bureau et l'application chauffeurs.
 import express from 'express';
 import { httpError } from './util.js';
 import { putFile, getFile, delFile } from './fileStore.js';

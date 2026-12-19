@@ -7,9 +7,8 @@ import { mountDossiers } from './dossiers.js';
 import { mountDocuments } from './documents.js';
 import { mountCouts } from './couts.js';
 import { mountTresorerie } from './tresorerie.js';
-import { mountHv } from './hv.js';
 import { mountDriverApp } from './driverApp.js';
 export function mountBiz(r) {
   mountCommercial(r); mountFleetExtra(r); mountSousTraitance(r); mountAchats(r); mountRH(r);
-  mountDossiers(r); mountDocuments(r); mountCouts(r); mountTresorerie(r); mountHv(r); mountDriverApp(r);
+  mountDossiers(r); mountDocuments(r); mountCouts(r); mountTresorerie(r); mountDriverApp(r);
 }

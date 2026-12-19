@@ -15,7 +15,7 @@ const routeExists = (to) => routePaths.has(to) || to.startsWith('/bientot/');
 test('top-level section titles follow the Excel sheet (fuel invoices removed, deplacement moved into the dossier)', () => {
   assert.deepEqual(MENU.map((s) => s.en), [
     'Dashboard', 'Dossier', 'trucks', 'Drivers', 'Office', 'results/analytic', 'Administration',
-    'control cash', 'TMSA', 'Application drivers', 'HV Holland',
+    'control cash', 'TMSA', 'Application drivers',
   ]);
 });
 
@@ -55,7 +55,6 @@ test('every menu entry opens a real page (nothing left "coming soon")', () => {
   assert.equal(soonPath('x'), '/bientot/x');
   const to = (en) => allLinks(MENU).find((l) => l.en === en).to;
   assert.equal(to('TMSA'), '/tmsa');
-  assert.equal(to('HV Holland'), '/hv-holland');
   assert.equal(to('Application drivers'), '/application-chauffeurs');
   assert.equal(to('new dossier'), '/missions');
 });

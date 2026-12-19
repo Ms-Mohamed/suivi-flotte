@@ -1,4 +1,4 @@
-// Phases 1 à 6 du menu « dashboard software » : dossiers, documents & alarmes, coûts, déplacement / caisse / TMSA, HV Holland, application chauffeurs.
+// Phases 1 à 6 du menu « dashboard software » : dossiers, documents & alarmes, coûts, déplacement / caisse / TMSA, application chauffeurs.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
@@ -199,20 +199,6 @@ test('TMSA actions are linked to a dossier', async () => {
   assert.equal(a.mission.ref, dossier.ref);
   assert.equal((await post('tmsa', { date: today, type: 'inspection' }, S)).status, 400);
   assert.equal(ok(await get(`tmsa?mission=${dossier._id}`)).items.length, 1);
-});
-
-// ---------------- Phase 5 : HV Holland ----------------
-test('HV Holland: carrier with alarms, dossier with selling / buying price and profit, invoice', async () => {
-  const car = ok(await post('transporteurs', { nom: 'Trans NL BV', licence: 'EU-123', licenceExpiration: addD(5), assuranceExpiration: addD(200) }, S), 201);
-  const d = ok(await post('hv/dossiers', { date: today, clientNom: 'Dutch Foods BV', transporteur: car._id, depart: 'Rotterdam', arrivee: 'Casablanca', modeVente: 'km', km: 2800, prixKm: 1.5, services: [{ libelle: 'Douane', montant: 150 }], prixAchat: 3200 }, S), 201);
-  assert.match(d.ref, /^HV-\d{4}-\d{3}$/);
-  assert.equal(d.prixVente, 2800 * 1.5 + 150);
-  assert.equal(d.marge, 4350 - 3200);
-  ok(await upload(`hv/dossiers/${d._id}/documents?type=bl_ferry`, PDF, 'bl.pdf', S));
-  const f = ok(await post(`hv/dossiers/${d._id}/facturer`, {}, S));
-  assert.match(f.facture.numero, /^HVF-\d{4}-\d{3}$/);
-  assert.equal((await post(`hv/dossiers/${d._id}/facturer`, {}, S)).status, 409);
-  assert.ok(ok(await get('alertes-documents')).items.some((x) => x.scope === 'transporteur'));
 });
 
 // ---------------- Phase 6 : application chauffeurs ----------------

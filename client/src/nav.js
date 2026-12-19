@@ -32,7 +32,6 @@ export const MENU = [
   { id: 'cash', en: 'control cash', fr: 'contrôle caisse', to: '/caisse', icon: 'Banknote', tabs: 'cash' },
   { id: 'tmsa', en: 'TMSA', fr: 'TMSA', to: '/tmsa', icon: 'ShieldCheck' },
   { id: 'driver-app', en: 'Application drivers', fr: 'Application chauffeurs', to: '/application-chauffeurs', icon: 'Smartphone' },
-  { id: 'hv-holland', en: 'HV Holland', fr: 'HV Holland', to: '/hv-holland', icon: 'Handshake' },
 ];
 
 // Barres d'onglets : toutes les pages de la feuille Excel restent accessibles, rangées sous l'élément du menu qui les regroupe.
