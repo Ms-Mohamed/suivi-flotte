@@ -8,6 +8,7 @@ import { mountAdmin } from './adminRoutes.js';
 import { mountFleet } from './fleetRoutes.js';
 import { mountOps } from './opsRoutes.js';
 import { mountBiz } from './biz/index.js';
+import { mountPublicPairing } from './biz/pairing.js';
 import { mountReports } from './reportRoutes.js';
 import { opsIndex } from './ops.js';
 import { PLAN, calcEntry, MONTH_RE, prevMonth, addMonths } from '../../shared/calc.js';
@@ -80,6 +81,7 @@ export function buildRouter() {
     if (!user) return res.status(404).json({ error: 'Chauffeur démo absent' });
     res.json({ token: signToken(user), user: publicUser(user) });
   }));
+  mountPublicPairing(r);   // code à 6 caractères → session du téléphone (route publique, limitée)
   r.get('/schema', (_req, res) => res.json(PLAN));
   r.use(requireAuth);
   r.get('/auth/me', (req, res) => res.json({ user: publicUser(req.user) }));

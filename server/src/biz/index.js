@@ -8,7 +8,8 @@ import { mountDocuments } from './documents.js';
 import { mountCouts } from './couts.js';
 import { mountTresorerie } from './tresorerie.js';
 import { mountDriverApp } from './driverApp.js';
+import { mountPairing } from './pairing.js';
 export function mountBiz(r) {
   mountCommercial(r); mountFleetExtra(r); mountSousTraitance(r); mountAchats(r); mountRH(r);
-  mountDossiers(r); mountDocuments(r); mountCouts(r); mountTresorerie(r); mountDriverApp(r);
+  mountDossiers(r); mountDocuments(r); mountCouts(r); mountTresorerie(r); mountDriverApp(r); mountPairing(r);
 }

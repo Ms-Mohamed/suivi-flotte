@@ -8,6 +8,10 @@ const secret = () => {
   return 'dev-secret-change-me';
 };
 export const signToken = (user) => jwt.sign({ sub: String(user._id) }, secret(), { expiresIn: '7d' });
+/** Session d'un téléphone appairé : longue durée, c'est le serveur (guard) qui la ferme quand le dossier est terminé ou que le bureau la retire. */
+export const signPairedToken = (user, pairingId) => jwt.sign({ sub: String(user._id), pid: String(pairingId) }, secret(), { expiresIn: '365d' });
+let sessionGuard = null;
+export const setSessionGuard = (fn) => { sessionGuard = fn; };
 export const hash = (pwd) => bcrypt.hash(pwd, 11);
 export const check = (pwd, h) => bcrypt.compare(pwd, h);
 
@@ -16,9 +20,10 @@ export async function requireAuth(req, res, next) {
     const h = req.headers.authorization || '';
     const token = h.startsWith('Bearer ') ? h.slice(7) : null;
     if (!token) return res.status(401).json({ error: 'Authentification requise' });
-    const { sub } = jwt.verify(token, secret());
+    const { sub, pid } = jwt.verify(token, secret());
     const user = await User.findById(sub);
     if (!user || user.actif === false) return res.status(401).json({ error: 'Session invalide' });
+    if (pid && !(sessionGuard && await sessionGuard(pid, user))) return res.status(401).json({ error: 'Session terminée : demandez un nouveau code au bureau', code: 'session_closed' });
     req.user = user;
     next();
   } catch { res.status(401).json({ error: 'Session expirée, reconnectez-vous' }); }

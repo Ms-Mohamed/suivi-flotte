@@ -10,13 +10,14 @@ import { n2, fmtDate, L, mny } from '../format.js';
 import { neg } from './common.jsx';
 import { DOSSIER_DOCS, FRAIS_LABEL, TripsEditor, FraisEditor, tripsFromRow } from './DossierParts.jsx';
 import { missionFields, peutFacturer, useFacturerDossier } from './Commercial.jsx';
+import PairPhoneButton from './PairPhone.jsx';
 import { ACCEPT_DOCS, SubTabs, pickFile, tooBig } from './shared.jsx';
 
 const DOC_LABEL = Object.fromEntries(DOSSIER_DOCS);
 const CAT_LABEL = { diesel: 'Diesel', adblue: 'AdBlue', peage: L('Toll', 'Péage') };
 const fmtAt = (d) => (d ? new Date(d).toLocaleString() : '');
 
-function Trips({ m }) {
+function Trips({ m, canPair }) {
   const list = m.trajets || [];
   if (!list.length) return <Empty title={L('No trip yet', 'Aucun trajet')}>{L('Edit the dossier to add trips from A to B.', 'Modifiez le dossier pour ajouter les trajets du point A au point B.')}</Empty>;
   const sum = (k) => list.reduce((s, t) => s + (t[k] || 0), 0);
@@ -25,7 +26,7 @@ function Trips({ m }) {
       <table className="tbl">
         <thead><tr><th>{L('Trip', 'Trajet')}</th><th>{L('Dates', 'Dates')}</th><th>{L('Truck', 'Camion')}</th><th>{L('Driver', 'Chauffeur')}</th><th className="r">km camion</th><th className="r">km client</th><th className="r">{L('Gap', 'Écart')}</th><th className="r">{L('Advance', 'Avance')}</th><th className="r">{L('Driver expenses', 'Dépenses chauffeur')}</th></tr></thead>
         <tbody>{list.map((t, i) => (
-          <tr key={i}><td>{t.depart || '?'} → {t.arrivee || '?'}</td><td>{fmtDate(t.dateDepart)}{t.dateArrivee ? ` → ${fmtDate(t.dateArrivee)}` : ''}</td><td>{t.truck?.immatriculation || '—'}</td><td>{t.chauffeur?.nom || '—'}</td>
+          <tr key={i}><td>{t.depart || '?'} → {t.arrivee || '?'}</td><td>{fmtDate(t.dateDepart)}{t.dateArrivee ? ` → ${fmtDate(t.dateArrivee)}` : ''}</td><td>{t.truck?.immatriculation || '—'}</td><td>{t.chauffeur?.nom || '—'}{canPair && t.chauffeur?._id && ['planifiee', 'en_cours'].includes(m.statut) && <> <PairPhoneButton employe={String(t.chauffeur._id)} nom={t.chauffeur.nom} canWrite /></>}</td>
             <td className="r num">{n2(t.kmCamion)}</td><td className="r num">{n2(t.kmClient)}</td><td className={`r num ${neg(-(t.kmCamion - t.kmClient))}`}>{n2((t.kmCamion || 0) - (t.kmClient || 0))}</td><td className="r num">{mny(t.avance)}</td><td className="r num">{mny(t.depensesChauffeur)}</td></tr>
         ))}</tbody>
         <tfoot><tr><td colSpan={4}>Total</td><td className="r num">{n2(sum('kmCamion'))}</td><td className="r num">{n2(sum('kmClient'))}</td><td className="r num">{n2(sum('kmCamion') - sum('kmClient'))}</td><td className="r num">{mny(sum('avance'))}</td><td className="r num">{mny(sum('depensesChauffeur'))}</td></tr></tfoot>
@@ -121,11 +122,11 @@ function Editable({ canWrite, label, start, editor, onSave, busy, children }) {
   );
 }
 
-function TripsTab({ m, canWrite, onSaved }) {
+function TripsTab({ m, canWrite, canPair, onSaved }) {
   const { save, busy } = useDossierEdit(m, onSaved);
   return (
     <Editable canWrite={canWrite} busy={busy} label={L('Edit trips and deplacement', 'Modifier les trajets et le déplacement')} start={() => tripsFromRow(m.trajets, m)}
-      editor={(draft, setDraft) => <TripsEditor value={draft} onChange={setDraft} sub={m.type === 'soustraite'} />} onSave={(trajets) => save({ trajets })}><Trips m={m} /></Editable>
+      editor={(draft, setDraft) => <TripsEditor value={draft} onChange={setDraft} sub={m.type === 'soustraite'} />} onSave={(trajets) => save({ trajets })}><Trips m={m} canPair={canPair} /></Editable>
   );
 }
 
@@ -207,7 +208,7 @@ export default function DossierDetail() {
         <Kpi label="km camion / km client" value={`${n2((m.trajets || []).reduce((s, t) => s + (t.kmCamion || 0), 0))} / ${n2((m.trajets || []).reduce((s, t) => s + (t.kmClient || 0), 0))}`} />
       </section>
       <SubTabs value={tab} onChange={setTab} items={tabs} />
-      {tab === 'trajets' && <TripsTab m={m} canWrite={canWrite && !m.facture} onSaved={load} />}
+      {tab === 'trajets' && <TripsTab m={m} canWrite={canWrite && !m.facture} canPair={canWrite} onSaved={load} />}
       {tab === 'frais' && <CostsTab m={m} canWrite={canWrite && !m.facture} onSaved={load} />}
       {tab === 'gasoil' && <PeriodCosts m={m} canWrite={canWrite && !m.facture} onSaved={load} />}
       {tab === 'documents' && <Documents m={m} canWrite={canWrite} onSaved={load} />}

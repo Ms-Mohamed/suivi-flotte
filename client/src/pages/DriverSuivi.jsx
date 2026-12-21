@@ -3,6 +3,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Camera, ChevronLeft, ChevronRight, ExternalLink, Fuel, MessageSquare, Phone, RefreshCw, Smartphone, Wallet } from 'lucide-react';
 import { api } from '../api.js';
+import { useApp } from '../App.jsx';
+import PairPhoneButton from './PairPhone.jsx';
 import { Kpi, Spinner, useToast } from '../components.jsx';
 import { Pill } from '../crud.jsx';
 import { n2, L } from '../format.js';
@@ -19,7 +21,7 @@ const shiftDay = (iso, delta) => { const d = new Date(`${iso}T12:00:00`); d.setD
 const initials = (n = '') => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
 const km = (v) => Math.round(v || 0).toLocaleString('fr-FR');
 
-function Card({ c, onOpen }) {
+function Card({ c, onOpen, canPair }) {
   const [tone, label] = ETAT[c.etat] || ['', c.etat || ''];
   const urgences = c.urgences || [];
   const pct = c.avance ? Math.min(100, Math.round((c.frais / c.avance) * 100)) : 0;
@@ -45,6 +47,7 @@ function Card({ c, onOpen }) {
         <span className="muted">{c.derniere ? `${L('Last sign', 'Dernier signe')} ${c.derniere.heure}` : L('Nothing received', 'Rien reçu')}</span>
         {c.aValider > 0 && <Pill tone="warn">{c.aValider} {L('to validate', 'à valider')}</Pill>}
         {c.employe.telephone && <a className="row-link sb-tel" onClick={(e) => e.stopPropagation()} href={`tel:${c.employe.telephone}`}><Phone size={13} /> {c.employe.telephone}</a>}
+        {canPair && <PairPhoneButton employe={c.employe._id} nom={c.employe.nom} canWrite />}
         <span className="sb-open">{L('Open the day', 'Voir la journée')} ›</span>
       </div>
     </div>
@@ -52,7 +55,7 @@ function Card({ c, onOpen }) {
 }
 
 export default function DriverSuivi({ tabs, onOpenLogs }) {
-  const toast = useToast(); const nav = useNavigate();
+  const toast = useToast(); const nav = useNavigate(); const { user } = useApp(); const canPair = user.role === 'admin' || user.role === 'saisie';
   const [date, setDate] = useState(todayIso()); const [data, setData] = useState(null);
   const load = useCallback(async () => { try { setData(await api(`/driver-suivi?date=${date}`)); } catch (e) { toast(e.message, 'err'); } }, [date, toast]);
   useEffect(() => { setData(null); load(); const t = setInterval(load, REFRESH_MS); return () => clearInterval(t); }, [load]);
@@ -78,7 +81,7 @@ export default function DriverSuivi({ tabs, onOpenLogs }) {
             <Kpi label={L('Diesel', 'Gasoil')} value={`${n2(k.litres)} L`} sub={`${n2(k.frais)} MAD ${L('expenses', 'de frais')}`} />
           </section>
           {!items.length ? <div className="empty"><h3>{L('No driver yet', 'Aucun chauffeur')}</h3><p>{L('Create a "Driver" user linked to an employee.', 'Créez un utilisateur « Chauffeur » lié à un employé.')}</p></div>
-            : <div className="sb-list">{items.map((c) => <Card key={c.employe._id} c={c} onOpen={() => nav(`/application-chauffeurs/${c.employe._id}?date=${date}`)} />)}</div>}
+            : <div className="sb-list">{items.map((c) => <Card key={c.employe._id} c={c} canPair={canPair} onOpen={() => nav(`/application-chauffeurs/${c.employe._id}?date=${date}`)} />)}</div>}
         </>
       )}
     </div>
