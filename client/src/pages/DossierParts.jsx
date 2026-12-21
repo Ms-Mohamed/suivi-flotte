@@ -41,7 +41,7 @@ export function TripsEditor({ value, onChange, sub = false }) {
   };
   return (
     <div className="op-lines" translate="no">
-      <div className="op-lines-head"><strong>{L('Route and deplacement — trips from A to B, advances and expenses', 'Parcours et déplacement — trajets du point A au point B, avances et dépenses')}</strong><span className="muted small">{L('Loading, unloading, dates, km, truck and driver are entered here only. Add a trip for each leg (e.g. 1 truck national + 1 international).', 'Chargement, déchargement, dates, km, camion et chauffeur se saisissent uniquement ici. Un trajet par étape (ex. 1 camion national + 1 international).')}</span></div>
+      <div className="op-lines-head"><strong>{L('Route and deplacement — trips from A to B, advances and expenses', 'Parcours et déplacement — trajets du point A au point B, avances et dépenses')}</strong><span className="muted small">{L('Loading, unloading, dates, km, truck and driver are entered here only. Add a trip for each leg (e.g. 1 truck national + 1 international).', 'Chargement, déchargement, dates, km, camion et chauffeur se saisissent uniquement ici. Un trajet par étape (ex. 1 camion national + 1 international).')} {L('Once the dossier is saved, send each driver his phone code from the dossier page.', "Une fois le dossier enregistré, envoyez à chaque chauffeur son code téléphone depuis la page du dossier.")}</span></div>
       {list.map((t, i) => (
         <div className="trip-card" key={i}>
           <div className="trip-card-head"><strong>{L('Trip', 'Trajet')} {i + 1}</strong><button type="button" className="icon-btn danger" aria-label={L('Remove trip', 'Retirer le trajet')} onClick={() => onChange(list.filter((_, j) => j !== i))}><Trash2 size={16} /></button></div>

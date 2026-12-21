@@ -1,7 +1,7 @@
 // Fiche d'un dossier : trajets et déplacement (km camion / km client, avances, dépenses — modifiables ici), frais (modifiables), gasoil-péage-AdBlue de la période, documents et historique.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, Paperclip, Download, Trash2, Save, Pencil, Receipt } from 'lucide-react';
+import { ArrowLeft, Paperclip, Download, Trash2, Save, Pencil, Receipt, Smartphone } from 'lucide-react';
 import { api, download, upload } from '../api.js';
 import { useApp } from '../App.jsx';
 import { Empty, Kpi, Spinner, useToast } from '../components.jsx';
@@ -26,7 +26,7 @@ function Trips({ m, canPair }) {
       <table className="tbl">
         <thead><tr><th>{L('Trip', 'Trajet')}</th><th>{L('Dates', 'Dates')}</th><th>{L('Truck', 'Camion')}</th><th>{L('Driver', 'Chauffeur')}</th><th className="r">km camion</th><th className="r">km client</th><th className="r">{L('Gap', 'Écart')}</th><th className="r">{L('Advance', 'Avance')}</th><th className="r">{L('Driver expenses', 'Dépenses chauffeur')}</th></tr></thead>
         <tbody>{list.map((t, i) => (
-          <tr key={i}><td>{t.depart || '?'} → {t.arrivee || '?'}</td><td>{fmtDate(t.dateDepart)}{t.dateArrivee ? ` → ${fmtDate(t.dateArrivee)}` : ''}</td><td>{t.truck?.immatriculation || '—'}</td><td>{t.chauffeur?.nom || '—'}{canPair && t.chauffeur?._id && ['planifiee', 'en_cours'].includes(m.statut) && <> <PairPhoneButton employe={String(t.chauffeur._id)} nom={t.chauffeur.nom} canWrite /></>}</td>
+          <tr key={i}><td>{t.depart || '?'} → {t.arrivee || '?'}</td><td>{fmtDate(t.dateDepart)}{t.dateArrivee ? ` → ${fmtDate(t.dateArrivee)}` : ''}</td><td>{t.truck?.immatriculation || '—'}</td><td>{t.chauffeur?.nom || '—'}{canPair && t.chauffeur?._id && !['terminee', 'annulee'].includes(m.statut) && <> <PairPhoneButton employe={String(t.chauffeur._id)} nom={t.chauffeur.nom} canWrite /></>}</td>
             <td className="r num">{n2(t.kmCamion)}</td><td className="r num">{n2(t.kmClient)}</td><td className={`r num ${neg(-(t.kmCamion - t.kmClient))}`}>{n2((t.kmCamion || 0) - (t.kmClient || 0))}</td><td className="r num">{mny(t.avance)}</td><td className="r num">{mny(t.depensesChauffeur)}</td></tr>
         ))}</tbody>
         <tfoot><tr><td colSpan={4}>Total</td><td className="r num">{n2(sum('kmCamion'))}</td><td className="r num">{n2(sum('kmClient'))}</td><td className="r num">{n2(sum('kmCamion') - sum('kmClient'))}</td><td className="r num">{mny(sum('avance'))}</td><td className="r num">{mny(sum('depensesChauffeur'))}</td></tr></tfoot>
@@ -122,6 +122,19 @@ function Editable({ canWrite, label, start, editor, onSave, busy, children }) {
   );
 }
 
+/** Accès de chaque chauffeur du dossier à l'application mobile : code WhatsApp, état du téléphone, retrait. */
+function PhoneBar({ m }) {
+  const drivers = [...new Map((m.trajets || []).filter((t) => t.chauffeur?._id).map((t) => [String(t.chauffeur._id), t.chauffeur])).values()];
+  return (
+    <section className="card" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px', marginBottom: 12 }}>
+      <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Smartphone size={16} /> {L('Driver phone app', 'Application mobile du chauffeur')}</strong>
+      {drivers.length ? drivers.map((d) => <span key={d._id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{d.nom} <PairPhoneButton employe={String(d._id)} nom={d.nom} canWrite /></span>)
+        : <span className="muted">{L('Add a driver on a trip (Trips tab), then send him his code here.', "Ajoutez un chauffeur sur un trajet (onglet Trajets), puis envoyez-lui son code ici.")}</span>}
+      {m.statut === 'brouillon' && <span className="muted small">{L('Set the dossier to "Planned" or "In progress" first.', 'Passez d\'abord le dossier en « Planifiée » ou « En cours ».')}</span>}
+    </section>
+  );
+}
+
 function TripsTab({ m, canWrite, canPair, onSaved }) {
   const { save, busy } = useDossierEdit(m, onSaved);
   return (
@@ -201,6 +214,7 @@ export default function DossierDetail() {
         <p className="muted">{m.client?.nom} · {fmtDate(m.dateMission)} · {m.villeCharge}{m.villeDecharge ? ` → ${m.villeDecharge}` : ''}{m.facture ? ` · ${L('Invoice', 'Facture')} ${m.facture.numero || L('(draft)', '(brouillon)')}` : ''}</p></div>
         {canWrite && peutFacturer(m) && <button className="btn primary" onClick={() => facturer(m, load)}><Receipt size={16} />{L('Invoice this dossier', 'Facturer ce dossier')}</button>}</div>
       {factureNode}
+      {canWrite && !['terminee', 'annulee'].includes(m.statut) && <PhoneBar m={m} />}
       <section className="kpis" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
         <Kpi label={L('Turnover excl. VAT', 'Chiffre HT')} value={mny(m.totalHT)} />
         <Kpi label={L('Costs', 'Coûts')} value={mny(m.coutTotal)} />
