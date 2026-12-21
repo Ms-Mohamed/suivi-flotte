@@ -4,6 +4,7 @@ import { Truck, LogOut, Play, Square, ClipboardCheck, Fuel, FileText, Camera, Ch
 import { api, upload, getToken } from '../api.js';
 import { useApp } from '../App.jsx';
 import LangToggle from '../LangToggle.jsx';
+import ThemeToggle from '../ThemeToggle.jsx';
 import { Modal, NumInput, Spinner, useToast } from '../components.jsx';
 import { Pill } from '../crud.jsx';
 import { n2, fmtDate, L } from '../format.js';
@@ -83,7 +84,7 @@ export function DriverApp() {
   return (
     <div className="driver-app" translate="no">
       <header className="driver-head"><Truck size={22} /><div><strong>{user.nom}</strong><small>{me?.truck?.immatriculation || L('No truck assigned', 'Aucun camion attribué')}</small></div>
-        <LangToggle className="btn driver-lang" /><button className="icon-btn" aria-label={L('Log out', 'Se déconnecter')} title={L('Log out', 'Se déconnecter')} onClick={logout}><LogOut size={18} /></button></header>
+        <ThemeToggle className="icon-btn" iconOnly /><LangToggle className="btn driver-lang" /><button className="icon-btn" aria-label={L('Log out', 'Se déconnecter')} title={L('Log out', 'Se déconnecter')} onClick={logout}><LogOut size={18} /></button></header>
       {me === null ? <div className="center"><Spinner /></div> : me === false ? <p className="muted driver-pad">{L('Your account is not linked to a driver. Contact the office.', 'Votre compte n’est pas lié à un chauffeur. Contactez le bureau.')}</p> : (
         <main className="driver-pad">
           <div className="driver-actions">{Object.entries(LOG_TYPES).map(([k, [label, Icon]]) => <button key={k} className="driver-action" onClick={() => setForm(k)}><Icon size={26} /><span>{label}</span></button>)}</div>

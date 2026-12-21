@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Truck, LogIn } from 'lucide-react';
 import { api } from '../api.js';
 import LangToggle from '../LangToggle.jsx';
+import ThemeToggle from '../ThemeToggle.jsx';
 
 export default function Login({ onLogin }) {
   const [email, setEmail] = useState('');
@@ -26,7 +27,7 @@ export default function Login({ onLogin }) {
         </ul>
       </div>
       <form className="login-card" onSubmit={submit}>
-        <div style={{ position: 'absolute', top: 14, right: 14 }}><LangToggle className="btn sm" /></div>
+        <div style={{ position: 'absolute', top: 14, right: 14, display: 'flex', gap: 8 }}><ThemeToggle className="btn sm" iconOnly /><LangToggle className="btn sm" /></div>
         <h2>Connexion</h2>
         <p className="muted">Accédez à votre espace de gestion.</p>
         <label className="field"><span>Email</span><input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></label>

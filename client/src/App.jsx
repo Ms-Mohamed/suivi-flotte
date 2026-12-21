@@ -26,6 +26,7 @@ import * as RH from './pages/RH.jsx';
 import * as FL from './pages/FleetExtra.jsx';
 import { ROLE_LABEL } from './format.js';
 import LangToggle from './LangToggle.jsx';
+import ThemeToggle from './ThemeToggle.jsx';
 import CurrencyToggle from './CurrencyToggle.jsx';
 import { setEurRate } from './format.js';
 import { SideNav, PageTabs, GearMenu, ComingSoon, Allarms } from './Navigation.jsx';
@@ -94,6 +95,7 @@ function Shell() {
         <SideNav role={user.role} />
         <div className="sidebar-foot">
           <div className="me"><span className="avatar">{(user.nom || user.email)[0].toUpperCase()}</span><div><strong>{user.nom}</strong><small>{ROLE_LABEL[user.role]} · {user.email}</small></div></div>
+          <ThemeToggle />
           <LangToggle />
           <CurrencyToggle />
           <button className="navlink" onClick={logout}><LogOut size={19} />Se déconnecter</button>

@@ -5,7 +5,8 @@
   --shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06);--shadow-lg:0 12px 32px rgba(16,24,40,.16);
   --radius:14px;color-scheme:light;
 }
-@media (prefers-color-scheme:dark){:root{
+/* Thème sombre : écran seulement, l'impression reste toujours en clair. */
+@media screen{:root[data-theme=dark]{
   --bg:#0b111b;--card:#121a27;--ink:#eef2f8;--ink2:#cbd3e0;--mute:#8b97ab;--line:#222d3f;--hover:#182234;
   --brand:#7b9bff;--brand-ink:#a9bdff;--brand-soft:#1a2745;--pos:#3ed598;--pos-bg:#0f2e22;--neg:#ff7a70;--neg-bg:#35191a;--warn:#f3b25c;--warn-bg:#33270f;--info-bg:#1a2745;
   --shadow:none;--shadow-lg:0 12px 32px rgba(0,0,0,.5);color-scheme:dark}}
@@ -46,7 +47,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn:hover{background:var(--hover)}.btn:disabled{opacity:.55;cursor:not-allowed}
 .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}.btn.primary:hover{background:var(--brand-ink)}
 :root .btn.primary{color:#fff}
-@media (prefers-color-scheme:dark){.btn.primary{color:#0b111b}.btn.primary:hover{color:#0b111b}}
+@media screen{:root[data-theme=dark] :is(.btn.primary,.chip-btn.on,.step-num){color:#0b111b}}
 .btn.sm{padding:6px 11px;font-size:13px;border-radius:9px}.btn.block{width:100%;padding:11px}
 .icon-btn{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;border:0;background:transparent;color:var(--mute);cursor:pointer}
 .icon-btn:hover{background:var(--hover);color:var(--ink)}.icon-btn.danger:hover{background:var(--neg-bg);color:var(--neg)}
