@@ -1254,3 +1254,6 @@ Le dossier {} n'est pas terminé. Le marquer terminé et créer sa facture ? => 
 Brouillon de facture créé — contrôlez-le puis émettez-le dans Factures => Draft invoice created — check it, then issue it in Invoices
 Montants en EUR — conversion indicative (valeurs comptables en MAD) => Amounts in EUR — indicative conversion (accounting values in MAD)
 Total (MAD) => Total (MAD)
+Espèces (sortie de caisse) => Cash (out of the cash register)
+À régler plus tard / non précisé => Pay later / not specified
+Paiement => Payment

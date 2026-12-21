@@ -20,11 +20,12 @@ const TruckSelect = ({ value, onChange, list, autoFocus }) => (
     {list.map((t) => <option key={t._id} value={t._id}>{t.immatriculation}{t.chauffeur ? ` · ${t.chauffeur}` : ''}</option>)}</select>
 );
 
-function InterventionForm({ trucks, edit, onClose, onSaved }) {
+/** Saisie d'une intervention. `defaults` pré-remplit une nouvelle intervention (ex. camion et paiement depuis la page Camions). */
+export function InterventionForm({ trucks, edit, defaults, onClose, onSaved }) {
   const toast = useToast();
   const [f, setF] = useState(edit
     ? { truck: edit.truck._id, date: edit.date, type: edit.type, categorie: edit.categorie, garage: edit.garage, kmCompteur: edit.kmCompteur, montant: edit.montant, description: edit.description, mode: edit.mode || '' }
-    : { truck: '', date: todayStr(), type: 'curative', categorie: 'vidange', garage: '', kmCompteur: 0, montant: 0, description: '', mode: '' });
+    : { truck: '', date: todayStr(), type: 'curative', categorie: 'vidange', garage: '', kmCompteur: 0, montant: 0, description: '', mode: '', ...defaults });
   const [hist, setHist] = useState(null); const [busy, setBusy] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const list = useMemo(() => { const l = [...trucks]; if (edit && !l.some((t) => t._id === edit.truck._id)) l.push(edit.truck); return l; }, [trucks, edit]);

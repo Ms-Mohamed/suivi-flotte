@@ -1,11 +1,12 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Pencil, Archive, ArchiveRestore, Trash2, User, FileText, History, Truck as TruckIcon } from 'lucide-react';
+import { Plus, Pencil, Archive, ArchiveRestore, Trash2, User, FileText, History, Truck as TruckIcon, Wrench } from 'lucide-react';
 import { api } from '../api.js';
 import { PLAN, CODES_ANNUELS, currentMonth } from '../../../shared/calc.js';
 import { useApp } from '../App.jsx';
 import { Modal, MonthPicker, NumInput, Plate, Empty, Spinner, useToast } from '../components.jsx';
 import { dhs, n2, tone, monthLong, mny, CUR_LABEL } from '../format.js';
+import { InterventionForm } from './Maintenance.jsx';
 
 export default function Trucks() {
   const [trucks, setTrucks] = useState(null);
@@ -14,7 +15,10 @@ export default function Trucks() {
   const [all, setAll] = useState(false);
   const [form, setForm] = useState(null); // null | {} (nouveau) | truck
   const toast = useToast();
-  const isAdmin = useApp().user.role === 'admin';
+  const [repair, setRepair] = useState(null); // camion dont on saisit une intervention
+  const { role } = useApp().user;
+  const isAdmin = role === 'admin';
+  const canEdit = role !== 'lecture';
 
   const load = useCallback(async () => {
     try { setTrucks(await api(`/trucks${all ? '?tous=1' : ''}`)); } catch (e) { toast(e.message, 'err'); }
@@ -59,6 +63,7 @@ export default function Trucks() {
                 <div className="tc-actions">
                   <Link className="btn sm primary" to={`/camion/${t._id}/${month}`}><FileText size={15} />{r?.saisi ? 'Ouvrir' : 'Saisir'}</Link>
                   <Link className="btn sm" to={`/camion/${t._id}`}><History size={15} />Historique</Link>
+                  {canEdit && t.actif && <button className="btn sm" onClick={() => setRepair(t)}><Wrench size={15} />Maintenance</button>}
                   {isAdmin && <button className="btn sm" onClick={() => setForm(t)}><Pencil size={15} />Modifier</button>}
                   {!isAdmin ? null : t.actif ? <button className="icon-btn" title="Archiver" aria-label="Archiver" onClick={() => archive(t)}><Archive size={17} /></button>
                     : <><button className="icon-btn" title="Réactiver" aria-label="Réactiver" onClick={() => restore(t)}><ArchiveRestore size={17} /></button><button className="icon-btn danger" title="Supprimer définitivement" aria-label="Supprimer définitivement" onClick={() => purge(t)}><Trash2 size={17} /></button></>}
@@ -69,6 +74,7 @@ export default function Trucks() {
         </div>
       )}
       {form && <TruckForm truck={form} onClose={() => setForm(null)} onSaved={() => { setForm(null); load(); }} />}
+      {repair && <InterventionForm trucks={trucks.filter((t) => t.actif)} defaults={{ truck: repair._id, mode: 'especes' }} onClose={() => setRepair(null)} onSaved={load} />}
     </div>
   );
 }
