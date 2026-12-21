@@ -501,3 +501,13 @@ input[type=date]{background:var(--card);border:1px solid var(--line);border-radi
 .modal.wide:has(.pair-panel){max-width:820px;padding:32px 36px;min-height:320px}
 .pair-panel{gap:18px;font-size:15px}
 .pair-panel .modal-foot{margin-top:14px}
+/* Fenêtre « un chauffeur vient d'envoyer quelque chose » (bas à droite, au-dessus des toasts) */
+.dact{position:fixed;right:20px;bottom:76px;display:grid;gap:10px;z-index:89;width:min(360px,calc(100vw - 40px))}
+.dact-card{display:flex;align-items:stretch;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent,#2563eb);border-radius:12px;box-shadow:var(--shadow-lg);animation:pop .2s ease;overflow:hidden}
+.dact-card.sos{border-left-color:var(--neg)}
+.dact-open{flex:1;display:flex;gap:10px;align-items:flex-start;text-align:left;background:none;border:0;padding:11px 8px 11px 12px;cursor:pointer;color:inherit;font:inherit;min-width:0}
+.dact-ico{margin-top:2px;color:var(--accent,#2563eb)}.dact-card.sos .dact-ico{color:var(--neg)}
+.dact-txt{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere;font-size:13.5px}
+.dact-txt strong{font-size:14px}
+.dact-x{background:none;border:0;padding:8px 10px;cursor:pointer;color:var(--muted,#667085);align-self:flex-start}
+@media print{.dact{display:none!important}}

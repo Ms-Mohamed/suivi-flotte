@@ -144,7 +144,7 @@ export function DriverLogsOffice() {
   }
   return (
     <>
-      <ReportPage key={`r${n}`} title={L('Application drivers', 'Application chauffeurs')} subtitle={L('What drivers send from their phone: start/end of shift, checks, fill-ups and photos', 'Ce que les chauffeurs envoient depuis leur téléphone : début / fin de service, contrôles, pleins et photos')} endpoint="/driver-logs" dateFrom tabs={tabs}
+      <ReportPage key={`r${n}`} autoRefresh title={L('Application drivers', 'Application chauffeurs')} subtitle={L('What drivers send from their phone: start/end of shift, checks, fill-ups and photos', 'Ce que les chauffeurs envoient depuis leur téléphone : début / fin de service, contrôles, pleins et photos')} endpoint="/driver-logs" dateFrom tabs={tabs}
         filters={[{ key: 'employe', label: L('Driver', 'Chauffeur'), type: 'ref', ref: 'chauffeurs' }, { key: 'type', label: 'Type', options: Object.entries(OFFICE_TYPES).map(([k, [l]]) => [k, l]) }]}
         kpis={(d) => [{ label: L('Entries', 'Relevés'), value: d.kpis?.total ?? 0 }, { label: L('Fill-ups to validate', 'Pleins à valider'), value: d.kpis?.aValider ?? 0, tone: d.kpis?.aValider ? 'warn' : '' }, { label: 'Photos', value: d.kpis?.photos ?? 0 }]}
         columns={[{ label: 'Date', render: (r) => `${fmtDate(r.date)} ${r.heure || ''}` }, { label: L('Driver', 'Chauffeur'), render: (r) => r.employe?.nom }, { label: L('Truck', 'Camion'), render: (r) => r.truck?.immatriculation || '—' }, { label: 'Type', render: (r) => (r.type === 'evenement' ? (ACTIONS[r.action] || r.action) : OFFICE_TYPES[r.type]?.[0]) },

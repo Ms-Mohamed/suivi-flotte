@@ -1,5 +1,6 @@
 // Bureau : tableau de bord du jour des chauffeurs — une carte par chauffeur ; un clic ouvre sa page complète (DriverDay.jsx).
 import React, { useCallback, useEffect, useState } from 'react';
+import { useOnDriverActivity } from '../DriverActivity.jsx';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Camera, ChevronLeft, ChevronRight, ExternalLink, Fuel, MessageSquare, Phone, RefreshCw, Smartphone, Wallet } from 'lucide-react';
 import { api } from '../api.js';
@@ -59,6 +60,7 @@ export default function DriverSuivi({ tabs, onOpenLogs }) {
   const [date, setDate] = useState(todayIso()); const [data, setData] = useState(null);
   const load = useCallback(async () => { try { setData(await api(`/driver-suivi?date=${date}`)); } catch (e) { toast(e.message, 'err'); } }, [date, toast]);
   useEffect(() => { setData(null); load(); const t = setInterval(load, REFRESH_MS); return () => clearInterval(t); }, [load]);
+  useOnDriverActivity(load);
   const k = data?.kpis || {}; const items = data?.items || [];
   return (
     <div className="page">

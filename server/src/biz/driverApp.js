@@ -142,6 +142,25 @@ export function mountDriverApp(r) {
     const items = (await DriverLog.find(f).populate('employe', 'nom matricule').populate('truck', 'immatriculation').populate('mission', 'ref').sort({ date: -1, createdAt: -1 }).limit(1000).lean()).map(publicLog);
     res.json({ items, total: items.length, kpis: { total: items.length, aValider: items.filter((l) => l.type === 'plein' && !l.valide).length, photos: items.reduce((s, l) => s + l.photos.length, 0) } });
   }));
+  /**
+   * Fil d'activité : ce que les chauffeurs ont envoyé depuis `since` (nouveaux relevés, photos ajoutées ensuite).
+   * Sans `since` valide : seulement l'heure du serveur, pour que le bureau parte de « maintenant » sans rien rejouer.
+   * Les actions du bureau (validation, commentaire) ne comptent pas : seuls la création et les dates des photos font foi.
+   */
+  r.get('/driver-activity', office, wrap(async (req, res) => {
+    const now = new Date();
+    const since = req.query.since ? new Date(String(req.query.since)) : null;
+    if (!since || Number.isNaN(since.getTime())) return res.json({ now: now.toISOString(), items: [] });
+    const logs = await DriverLog.find({ $or: [{ createdAt: { $gt: since } }, { 'photos.at': { $gt: since } }] })
+      .populate('employe', 'nom').populate('mission', 'ref').populate('truck', 'immatriculation').sort({ createdAt: 1 }).limit(50).lean();
+    const items = logs.map((l) => ({
+      _id: l._id, employe: l.employe ? { _id: String(l.employe._id), nom: l.employe.nom } : null, mission: l.mission ? { _id: String(l.mission._id), ref: l.mission.ref } : null,
+      truck: l.truck?.immatriculation || '', date: l.date, heure: l.heure, type: l.type, action: l.action, note: l.note, data: l.data || {}, km: l.km, litres: l.litres, produit: l.produit,
+      montant: l.montant, remorque: l.remorque, reservoir: l.reservoir, createdAt: l.createdAt,
+      photos: (l.photos || []).length, newPhotos: (l.photos || []).filter((p) => p.at && new Date(p.at) > since).length, isNew: new Date(l.createdAt) > since,
+    }));
+    res.json({ now: now.toISOString(), items });
+  }));
   /** Suivi du jour : une carte par chauffeur (service commencé ?, km, gasoil, frais, photos, urgences, avance restante). */
   r.get('/driver-suivi', office, wrap(async (req, res) => {
     const date = req.query.date && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : today();

@@ -44,7 +44,8 @@ export function PayModal({ title, endpoint, body, reste, onClose, onDone, modes 
 }
 
 /** Page de rapport générique : filtres → GET → KPI + tableau + impression. */
-export function ReportPage({ title, subtitle, endpoint, filters = [], columns, rows = (d) => d.items, kpis, totalRow, dateFrom = false, extraParams, emptyText, printSubtitle, tabs, dossierOf }) {
+import { useOnDriverActivity } from '../DriverActivity.jsx';
+export function ReportPage({ title, subtitle, endpoint, filters = [], columns, rows = (d) => d.items, kpis, totalRow, dateFrom = false, extraParams, emptyText, printSubtitle, tabs, dossierOf, autoRefresh = false }) {
   const { settings } = useApp();
   const nav = useNavigate();
   const toast = useToast();
@@ -54,6 +55,8 @@ export function ReportPage({ title, subtitle, endpoint, filters = [], columns, r
   const qs = useMemo(() => { const p = new URLSearchParams(); for (const [k, v] of Object.entries({ ...f, ...(extraParams || {}) })) if (v !== '' && v != null) p.set(k, v); return p.toString(); }, [f, extraParams]);
   const load = useCallback(async () => { try { setData(await api(`${endpoint}?${qs}`)); } catch (e) { toast(e.message, 'err'); setData({ items: [] }); } }, [endpoint, qs, toast]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (!autoRefresh) return undefined; const t = setInterval(() => { if (!document.hidden) load(); }, 30000); return () => clearInterval(t); }, [autoRefresh, load]);
+  useOnDriverActivity(() => { if (autoRefresh) load(); });
   const list = data ? rows(data) : [];
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   return (

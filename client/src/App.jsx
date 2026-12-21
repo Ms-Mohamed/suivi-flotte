@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import { Truck, LogOut, Menu, X } from 'lucide-react';
 import { api, getToken, setToken, setUnauthorizedHandler, DEMO } from './api.js';
 import ErrorBoundary from './ErrorBoundary.jsx';
+import DriverActivityWatcher from './DriverActivity.jsx';
 import { ToastProvider, Spinner } from './components.jsx';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -98,6 +99,7 @@ function Shell() {
           <button className="navlink" onClick={logout}><LogOut size={19} />Se déconnecter</button>
         </div>
       </aside>
+      <DriverActivityWatcher />
       <main className="main">
         {DEMO && <div className="demo-banner">Mode démo — les modifications ne sont pas enregistrées</div>}
         <PageTabs role={user.role} />

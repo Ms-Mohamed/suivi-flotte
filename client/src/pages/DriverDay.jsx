@@ -10,6 +10,7 @@ import { CATS, countByCat, describeLog, filterLogs } from './driverDescribe.js';
 import { photoKey, usePhotos } from './driverPhotos.js';
 
 const ICONS = { Route, Fuel, Wallet, ClipboardCheck, FileText, Siren, MessageSquare };
+import { useOnDriverActivity } from '../DriverActivity.jsx';
 const REFRESH_MS = 30000;
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const shiftDay = (iso, delta) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + delta); return d.toISOString().slice(0, 10); };
@@ -82,6 +83,7 @@ export function DriverDayPage({ canWrite }) {
     } catch (e) { toast(e.message, 'err'); }
   }, [emp, date, toast]);
   useEffect(() => { setLogs(null); load(); const t = setInterval(load, REFRESH_MS); return () => clearInterval(t); }, [load]);
+  useOnDriverActivity(load);
   const urls = usePhotos(logs);
   const counts = useMemo(() => countByCat(logs || []), [logs]);
   const shown = useMemo(() => filterLogs(logs || [], { cats, onlyPending: pending, onlyPhotos: withPhotos, query }), [logs, cats, pending, withPhotos, query]);
