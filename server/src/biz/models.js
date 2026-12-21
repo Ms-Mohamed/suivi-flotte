@@ -75,6 +75,8 @@ export const BonLivraison = make('BonLivraison', { numero: str({ required: true 
 export const Facture = make('Facture', {
   numero: str({ index: true }), client: ref('Client', { required: true, index: true }), clientSnap: { nom: str(), ice: str(), adresse: str(), ville: str() },
   date: { ...day, index: true }, echeance: day, dateDepot: day, modePaiement: str(), prestation: str(), nomPdf: str(),
+  devise: { type: String, enum: ['MAD', 'EUR'], default: 'MAD' }, taux: { type: Number, default: 1 },   // montants toujours en MAD ; taux figé pour l'impression en EUR
+ 
   statut: { type: String, enum: ['brouillon', 'emise', 'annulee'], default: 'brouillon', index: true },
   missions: [{ type: Schema.Types.ObjectId, ref: 'Mission' }], locations: [{ type: Schema.Types.ObjectId, ref: 'Location' }],
   paye: money, avoirs: money, reste: money, ...docBase,

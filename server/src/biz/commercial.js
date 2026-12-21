@@ -3,6 +3,7 @@ import { requireRole } from '../auth.js';
 import { Truck, Operation, getSettings } from '../models.js';
 import { PLAN, CODE_VENTES } from '../../../shared/calc.js';
 import { calcDoc, calcMission, kmFactures, statutReglement, r2 } from '../../../shared/doc.js';
+import { DEVISES, lignesFactureDossiers, referenceDossiers } from '../../../shared/facture.js';
 import { mountCrud } from './crud.js';
 import { wrap, plain, who, httpError, isId, today, zDate, zDateOpt, zId, zIdOpt, zMoney, zAmount, zText, zTva, zMode, zLignes, zFrais, oid } from './util.js';
 import { Client, Mission, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Employe, SousTraitant, VehiculeST, PaiementST, nextNumber, nextSeq } from './models.js';
@@ -170,15 +171,18 @@ export function lignesDepuisMission(m) {
   return lignes;
 }
 const factureBody = z.object({
-  client: zId, date: zDate, echeance: zDateOpt, dateDepot: zDateOpt, modePaiement: zText(40), prestation: zText(80), nomPdf: zText(80),
+  client: zId, date: zDate, echeance: zDateOpt, dateDepot: zDateOpt, modePaiement: zText(40), prestation: zText(80), nomPdf: zText(80), devise: z.enum(DEVISES).default('MAD'), taux: z.number().min(0.01).max(1000).optional(),
   lignes: zLignes, fraisSupp: zFrais, remisePct: z.number().min(0).max(100).default(0), observation: zText(1000),
   missions: z.array(zId).default([]), locations: z.array(zId).default([]),
 });
 const lockFacture = (d) => (d.statut !== 'brouillon' ? 'Une facture émise ne peut plus être modifiée : créez un avoir pour la corriger' : null);
+/** MAD pour 1 unité de la devise de la facture. */
+const tauxFacture = async (devise) => (devise === 'EUR' ? Number((await getSettings()).tauxEurMad) || 10.8 : 1);
 async function facturePre(b, req, existing) {
   const client = await Client.findById(b.client).lean(); if (!client) throw httpError(404, 'Client introuvable');
   b.clientSnap = { nom: client.nom, ice: client.ice, adresse: client.adresse, ville: client.ville };
   if (!b.echeance) { const d = new Date(`${b.date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + (client.delaiPaiement ?? 30)); b.echeance = d.toISOString().slice(0, 10); }
+  b.taux = b.devise === 'EUR' && b.taux ? b.taux : await tauxFacture(b.devise);
   applyTotals(b); b.reste = r2(b.totalTTC - (existing?.paye || 0) - (existing?.avoirs || 0));
   const { Location } = await import('./models.js');
   for (const [Model, ids, label] of [[Mission, b.missions, 'mission'], [Location, b.locations, 'location']]) {
@@ -316,19 +320,20 @@ export function mountCommercial(r) {
 
   r.post('/factures/depuis-missions', canWrite, wrap(async (req, res) => {
     const b = z.object({ client: zId, missionIds: z.array(zId).default([]), locationIds: z.array(zId).default([]), date: zDate.default(today()), echeance: zDateOpt, modePaiement: zText(40),
-      regrouper: z.boolean().default(false) }).parse(req.body);
+      regrouper: z.boolean().default(false), devise: z.enum(DEVISES).default('EUR') }).parse(req.body);
     if (!b.missionIds.length && !b.locationIds.length) throw httpError(400, 'Sélectionnez au moins une mission ou une location');
     const { Location } = await import('./models.js');
     const missions = await Mission.find({ _id: { $in: b.missionIds } }).populate('truck', 'immatriculation').lean();
     const locations = await Location.find({ _id: { $in: b.locationIds } }).populate('truck', 'immatriculation').lean();
     if (missions.some((m) => m.statut !== 'terminee')) throw httpError(400, 'Seules les missions terminées peuvent être facturées');
-    let lignes = missions.flatMap(lignesDepuisMission);
-    for (const l of locations) lignes.push({ designation: `Location ${l.truck?.immatriculation || ''} — ${l.ref} du ${l.dateDebut} au ${l.dateFin || l.dateDebut}`, qte: 1, pu: l.totalHT, tva: l.tva, unite: 'forfait', locationId: String(l._id) });
+    const lignesLocation = locations.map((l) => ({ designation: `Location ${l.truck?.immatriculation || ''} — ${l.ref} du ${l.dateDebut} au ${l.dateFin || l.dateDebut}`, qte: 1, pu: l.totalHT, tva: l.tva, unite: 'forfait', locationId: String(l._id) }));
+    const taux = await tauxFacture(b.devise);
+    let lignes = b.regrouper ? [...missions.flatMap(lignesDepuisMission), ...lignesLocation] : lignesFactureDossiers(missions, lignesDepuisMission, lignesLocation, taux);
     if (b.regrouper) {
       const parTva = new Map(); for (const l of lignes) parTva.set(l.tva, (parTva.get(l.tva) || 0) + l.qte * l.pu);
       lignes = [...parTva].map(([tva, tot]) => ({ designation: `Prestations de transport (${missions.map((m) => m.ref).join(', ')})${parTva.size > 1 ? ` — TVA ${tva} %` : ''}`, qte: 1, pu: r2(tot), tva, unite: 'forfait' }));
     }
-    const body = factureBody.parse({ client: b.client, date: b.date, echeance: b.echeance, modePaiement: b.modePaiement, lignes, missions: b.missionIds, locations: b.locationIds });
+    const body = factureBody.parse({ client: b.client, date: b.date, echeance: b.echeance, modePaiement: b.modePaiement, devise: b.devise, taux, prestation: referenceDossiers(missions), lignes, missions: b.missionIds, locations: b.locationIds });
     await facturePre(body, req, null);
     const f = await Facture.create(body); await factureLinks(f);
     res.status(201).json(plain(f));

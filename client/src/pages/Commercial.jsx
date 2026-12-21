@@ -10,6 +10,8 @@ import { CrudPage, Pill, RefSelect, REFS, Tabs, idOf, initialFrom, payloadFrom }
 import { DocFormModal, DocSheet, BLSheet, PrintPortal } from '../docs.jsx';
 import { n2, fmtDate, todayStr, addDaysStr, mny, CUR_LABEL } from '../format.js';
 import { MODE_OPTS, MODE_LABEL, PayModal, ReglPill, ReportPage, SimpleLines, neg } from './common.jsx';
+import FactureSheet from '../FactureSheet.jsx';
+import { lignesModele } from '../../../shared/facture.js';
 import { TripsEditor, FraisEditor, tripsFromRow, EMPTY_TRIP } from './DossierParts.jsx';
 
 const VAR_COMPTES = PLAN.charges.find((g) => g.key === 'variables').comptes;
@@ -262,12 +264,12 @@ export function Factures() {
           {r.statut === 'emise' && !(r.paye > 0) && <button className="icon-btn danger" title="Annuler la facture" aria-label="Annuler la facture" onClick={() => act(`/factures/${r._id}/annuler`, 'Facture annulée', reload, `Annuler la facture ${r.numero} ? Les missions seront libérées.`)}><Ban size={16} /></button>}
         </>}
         renderForm={({ row, onClose, onSave }) => <DocFormModal title={row ? 'Modifier le brouillon' : 'Nouvelle facture'} onClose={onClose} onSubmit={(b) => onSave(b, true)}
-          initial={row ? { ...row, client: idOf(row.client) } : { client: '', date: todayStr(), echeance: '', modePaiement: '', prestation: '', observation: '', lignes: [], fraisSupp: [], remisePct: 0, missions: [], locations: [] }}
+          initial={row ? { ...row, client: idOf(row.client), taux: row.taux > 1 ? row.taux : settings?.tauxEurMad || 10.8 } : { client: '', date: todayStr(), echeance: '', modePaiement: '', prestation: '', observation: '', devise: 'EUR', taux: settings?.tauxEurMad || 10.8, lignes: lignesModele(settings?.tauxEurMad || 10.8), fraisSupp: [], remisePct: 0, missions: [], locations: [] }} defaultTva={row?.lignes?.[0]?.tva ?? 0}
           headFields={[{ key: 'client', label: 'Client', type: 'ref', ref: 'clients', required: true }, { key: 'date', label: 'Date', type: 'date', required: true }, { key: 'echeance', label: 'Échéance', type: 'date', hint: 'Vide = date + délai du client' },
-            { key: 'modePaiement', label: 'Mode de paiement', type: 'select', allowEmpty: true, options: MODE_OPTS }, { key: 'prestation', label: 'Objet de la facture', span: 2 }, { key: 'observation', label: 'Observation', type: 'textarea' }]} />}
+            { key: 'modePaiement', label: 'Mode de paiement', type: 'select', allowEmpty: true, options: MODE_OPTS }, { key: 'devise', label: 'Devise', type: 'select', options: [['EUR', 'EUR'], ['MAD', 'DHS']] }, { key: 'prestation', label: 'Référence', span: 2 }, { key: 'observation', label: 'Observation', type: 'textarea' }]} />}
         emptyTitle="Aucune facture" emptyText="Créez une facture à la main ou depuis des missions terminées." />
       {dep && <FactureDepuisMissions onClose={() => setDep(null)} onDone={dep.reload} />}
-      {view && <PrintPortal onClose={() => setView(null)} title={`Facture ${view.numero || ''}`}><DocSheet kind="facture" doc={view} tiers={{ ...view.clientSnap, ...view.client }} settings={settings} brouillon={view.statut === 'brouillon'} /></PrintPortal>}
+      {view && <PrintPortal onClose={() => setView(null)} title={`Facture ${view.numero || ''}`}><FactureSheet doc={view} tiers={{ ...view.clientSnap, ...view.client }} settings={settings} /></PrintPortal>}
       {pay && <PayModal title={`Règlement — ${pay.r.numero}`} endpoint="/paiements" body={{ facture: pay.r._id }} reste={pay.r.reste} info={`Reste à payer : ${mny(pay.r.reste)} ${CUR_LABEL}`} onClose={() => setPay(null)} onDone={pay.reload} />}
       {avoir && <AvoirForm facture={avoir.r} onClose={() => setAvoir(null)} onSave={async (b) => { await api('/avoirs', { method: 'POST', body: b }); toast('Avoir créé'); avoir.reload(); setAvoir(null); }} />}
     </>

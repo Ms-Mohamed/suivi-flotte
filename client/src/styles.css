@@ -304,9 +304,10 @@ input[type=date]{background:var(--card);border:1px solid var(--line);border-radi
 
 /* Éditeur de lignes de document */
 .doc-lines{display:grid;gap:8px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--hover)}
-.doc-line{display:grid;grid-template-columns:minmax(0,3fr) 70px 70px 110px 70px 110px 34px;gap:6px;align-items:center}
+.doc-line{display:grid;grid-template-columns:minmax(0,3fr) 70px 116px 100px 70px 100px 34px;gap:6px;align-items:center}
 .doc-line.head{font-size:11.5px;color:var(--mute);font-weight:700;text-transform:uppercase}
-.doc-line input,.doc-line select{width:100%;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px;font:inherit;color:var(--ink);min-width:0}
+.doc-line textarea{resize:vertical;line-height:1.4}
+.doc-line input,.doc-line select,.doc-line textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px;font:inherit;color:var(--ink);min-width:0}
 .doc-line .amt{text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
 .doc-totals{margin-left:auto;min-width:280px;display:grid;gap:4px;font-size:13.5px}
 .doc-totals div{display:flex;justify-content:space-between;gap:20px}.doc-totals .big{font-size:16px;font-weight:750;border-top:1px solid var(--line);padding-top:6px;margin-top:2px}
@@ -330,12 +331,25 @@ input[type=date]{background:var(--card);border:1px solid var(--line);border-radi
 .doc-words{font-style:italic;margin:10px 0}
 .doc-foot{margin-top:22px;border-top:1px solid #ccd;padding-top:8px;font-size:11px;color:#444;text-align:center}
 .doc-sign{display:flex;justify-content:space-between;margin-top:34px}.doc-sign div{width:40%;border-top:1px solid #999;padding-top:4px;text-align:center;font-size:12px}
+/* Facture : modèle papier du client */
+.doc-sheet.fac{font-family:'Lato','Carlito',Calibri,sans-serif;font-size:14px;line-height:1.4;color:#333;min-height:1120px;display:flex;flex-direction:column;padding:56px 48px 40px}
+.fac-co{width:36%;margin-left:auto;font-family:Arial,sans-serif;font-size:13px;line-height:1.6}.fac-co strong{display:block;font-size:18px;margin-bottom:12px}
+.fac-head{display:flex;justify-content:space-between;gap:24px;margin:48px 0 30px}.fac-head h2{font-size:21px;font-weight:700;text-transform:none;letter-spacing:0}
+.fac-client{width:39%}.fac-client strong{font-size:17px}
+.doc-sheet.fac table{margin:0;border-collapse:separate;border-spacing:0}.doc-sheet.fac th,.doc-sheet.fac td{border:0;padding:8px 14px}
+.doc-sheet.fac th{background:#4a4a4a;color:#fff;font-size:14px;font-weight:600}.doc-sheet.fac th:first-child{border-top-left-radius:9px}.doc-sheet.fac th:last-child{border-top-right-radius:9px}
+.doc-sheet.fac th.r,.doc-sheet.fac td.r{text-align:right}.doc-sheet.fac .c{text-align:center}.doc-sheet.fac td.r{font-weight:600;white-space:nowrap}
+.doc-sheet.fac tbody tr:nth-child(even) td{background:#d0d0d0}.doc-sheet.fac th:not(:last-child){box-shadow:1px 0 #4a4a4a}.doc-sheet.fac td.desc{white-space:pre-line;line-height:1.25;width:46%}.doc-sheet.fac tr{break-inside:avoid}
+.fac-sum{display:flex;justify-content:space-between;gap:30px;margin-top:40px;line-height:1.9;break-inside:avoid}.fac-sum p{white-space:pre-line;line-height:1.4}
+.fac-tot{width:33%;padding-right:14px;font-weight:600}.fac-tot div{display:flex;justify-content:space-between}
+.fac-foot{margin:auto auto 0;padding-top:16px;border-top:1px solid #777;min-width:50%;text-align:center;font-family:Arial,sans-serif;font-size:12.5px;line-height:1.9;break-inside:avoid}
 .doc-sheet.draft::after{content:'BROUILLON';position:absolute}
 @media print{
   body.print-doc #root{display:none!important}
   body.print-doc .print-portal{position:static;background:#fff;padding:0;overflow:visible}
   body.print-doc .print-bar{display:none}
   body.print-doc .doc-sheet{box-shadow:none;border-radius:0;max-width:none;padding:0}
+  body.print-doc .doc-sheet.fac{min-height:266mm;font-size:13px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
   @page{margin:14mm}
 }
 

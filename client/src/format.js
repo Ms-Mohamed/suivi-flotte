@@ -74,8 +74,9 @@ function nombreEnLettresEn(n) {
   if (n > 0) parts.push(n < 100 && parts.length ? `and ${under1000En(n)}` : under1000En(n));
   return parts.join(' ');
 }
-export function nombreEnLettres(n) {
-  if (IS_EN) return nombreEnLettresEn(n);
+export const nombreEnLettres = (n) => (IS_EN ? nombreEnLettresEn(n) : nombreEnLettresFr(n));
+/** Toujours en français (facture imprimée). */
+export function nombreEnLettresFr(n) {
   n = Math.floor(Math.abs(n));
   if (n === 0) return 'zéro';
   const parts = []; const scales = [[1e9, 'milliard'], [1e6, 'million']];

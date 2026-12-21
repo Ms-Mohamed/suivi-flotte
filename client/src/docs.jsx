@@ -10,7 +10,7 @@ export const TVA_OPTS = [0, 7, 10, 14, 20];
 export const newLigne = (tva = 20) => ({ designation: '', qte: 1, pu: 0, tva, unite: '' });
 
 /* ---------- Éditeur de lignes + totaux en direct ---------- */
-export function DocLines({ lignes, setLignes, fraisSupp = [], setFrais, remisePct = 0, setRemise, defaultTva = 20, readOnly }) {
+export function DocLines({ lignes, setLignes, fraisSupp = [], setFrais, remisePct = 0, setRemise, defaultTva = 20, readOnly, devise = 'DHS' }) {
   const t = useMemo(() => calcDoc({ lignes, remisePct, fraisSupp }), [lignes, remisePct, fraisSupp]);
   const upd = (i, k, v) => setLignes(lignes.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   return (
@@ -19,7 +19,7 @@ export function DocLines({ lignes, setLignes, fraisSupp = [], setFrais, remisePc
         <div className="doc-line head"><span>Désignation</span><span>Qté</span><span>Unité</span><span>P.U. HT</span><span>TVA</span><span className="r">Total HT</span><span /></div>
         {lignes.map((l, i) => (
           <div className="doc-line" key={i}>
-            <input value={l.designation} onChange={(e) => upd(i, 'designation', e.target.value)} placeholder="Désignation" aria-label="Désignation" readOnly={readOnly} />
+            <textarea rows={l.designation.split('\n').length} value={l.designation} onChange={(e) => upd(i, 'designation', e.target.value)} placeholder="Désignation" aria-label="Désignation" readOnly={readOnly} />
             <NumInput value={l.qte} onChange={(v) => upd(i, 'qte', v)} aria-label="Quantité" />
             <input value={l.unite || ''} onChange={(e) => upd(i, 'unite', e.target.value)} placeholder="u" aria-label="Unité" />
             <NumInput value={l.pu} onChange={(v) => upd(i, 'pu', v)} aria-label="Prix unitaire" />
@@ -36,7 +36,7 @@ export function DocLines({ lignes, setLignes, fraisSupp = [], setFrais, remisePc
           {fraisSupp.map((f, i) => (
             <div className="op-line" key={i} style={{ gridTemplateColumns: 'minmax(0,1fr) 140px 90px 34px' }}>
               <input value={f.libelle} placeholder="Libellé" onChange={(e) => setFrais(fraisSupp.map((x, j) => (j === i ? { ...x, libelle: e.target.value } : x)))} style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 9, padding: 8 }} />
-              <NumInput value={f.montant} onChange={(v) => setFrais(fraisSupp.map((x, j) => (j === i ? { ...x, montant: v } : x)))} suffix="DHS" />
+              <NumInput value={f.montant} onChange={(v) => setFrais(fraisSupp.map((x, j) => (j === i ? { ...x, montant: v } : x)))} suffix={devise} />
               <select value={f.tva} onChange={(e) => setFrais(fraisSupp.map((x, j) => (j === i ? { ...x, tva: Number(e.target.value) } : x)))}>{TVA_OPTS.map((x) => <option key={x} value={x}>{x} %</option>)}</select>
               <button type="button" className="icon-btn danger" aria-label="Retirer" onClick={() => setFrais(fraisSupp.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
             </div>
@@ -50,31 +50,42 @@ export function DocLines({ lignes, setLignes, fraisSupp = [], setFrais, remisePc
         {t.remise > 0 && <div><span>Remise</span><b>− {n2(t.remise)}</b></div>}
         <div><span>Total HT</span><b>{n2(t.totalHT)}</b></div>
         {t.parTaux.map((g) => <div key={g.taux}><span>TVA {g.taux} % sur {n2(g.base)}</span><b>{n2(g.tva)}</b></div>)}
-        <div className="big"><span>Total TTC</span><b>{n2(t.totalTTC)} DHS</b></div>
+        <div className="big"><span>Total TTC</span><b>{n2(t.totalTTC)} {devise}</b></div>
       </div>
     </div>
   );
 }
 
+/** Facture en EUR : saisie en euros, enregistrement en MAD au taux figé sur la facture. */
+const tauxDe = (f) => (f.devise === 'EUR' && f.taux > 0 ? f.taux : 1);
+const convertirMontant = (v, k) => Number(((Number(v) || 0) * k).toFixed(8));
+const convertir = (lignes, frais, k) => [lignes.map((l) => ({ ...l, pu: convertirMontant(l.pu, k) })), frais.map((f) => ({ ...f, montant: convertirMontant(f.montant, k) }))];
+
 /* ---------- Modale de saisie d'un document (devis, facture, avoir, achat, BL) ---------- */
 export function DocFormModal({ title, headFields, initial, onSubmit, onClose, withFrais = true, withRemise = true, submitLabel = 'Enregistrer', extra, defaultTva = 20, linesLabel }) {
   const [form, setForm] = useState(initial);
-  const [lignes, setLignes] = useState(initial.lignes?.length ? initial.lignes : [{ designation: '', qte: 1, pu: 0, tva: defaultTva, unite: '' }]);
-  const [frais, setFrais] = useState(initial.fraisSupp || []);
+  const [initLignes, initFrais] = convertir(initial.lignes?.length ? initial.lignes : [newLigne(defaultTva)], initial.fraisSupp || [], 1 / tauxDe(initial));
+  const [lignes, setLignes] = useState(initLignes);
+  const [frais, setFrais] = useState(initFrais);
   const [remise, setRemise] = useState(initial.remisePct || 0);
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
-  const set = (k, v) => setForm((x) => ({ ...x, [k]: v }));
+  const set = (k, v) => {
+    const next = { ...form, [k]: v };
+    if (k === 'devise') { const [l, f] = convertir(lignes, frais, tauxDe(form) / tauxDe(next)); setLignes(l); setFrais(f); }
+    setForm(next);
+  };
   const submit = async (e) => {
     e.preventDefault(); setErr('');
     for (const f of headFields) if (f.required && (form[f.key] === '' || form[f.key] == null)) return setErr(`${f.label} : champ obligatoire`);
-    const clean = lignes.filter((l) => l.designation.trim() || l.pu || l.qte !== 1);
+    const clean = lignes.filter((l) => l.designation.trim() || (l.qte && (l.pu || l.qte !== 1)));
     if (clean.some((l) => !l.designation.trim())) return setErr('Chaque ligne doit avoir une désignation');
     setBusy(true);
     try {
       const body = { ...form };
       for (const f of headFields) if (f.type === 'ref') body[f.key] = idOf(body[f.key]) || null;
-      await onSubmit({ ...body, lignes: clean.map((l) => ({ designation: l.designation.trim(), qte: Number(l.qte) || 0, pu: Number(l.pu) || 0, tva: Number(l.tva), unite: l.unite || '', missionId: l.missionId || '', locationId: l.locationId || '' })),
-        fraisSupp: frais.filter((f) => f.libelle.trim() && f.montant > 0), remisePct: Number(remise) || 0 });
+      const [lignesMad, fraisMad] = convertir(clean, frais, tauxDe(form));
+      await onSubmit({ ...body, lignes: lignesMad.map((l) => ({ designation: l.designation.trim(), qte: Number(l.qte) || 0, pu: Number(l.pu) || 0, tva: Number(l.tva), unite: l.unite || '', missionId: l.missionId || '', locationId: l.locationId || '' })),
+        fraisSupp: fraisMad.filter((f) => f.libelle.trim() && f.montant > 0), remisePct: Number(remise) || 0 });
     } catch (x) { setErr(x.message); setBusy(false); }
   };
   return (
@@ -89,7 +100,7 @@ export function DocFormModal({ title, headFields, initial, onSubmit, onClose, wi
           ))}
         </div>
         {linesLabel && <strong>{linesLabel}</strong>}
-        <DocLines lignes={lignes} setLignes={setLignes} fraisSupp={frais} setFrais={withFrais ? setFrais : undefined} remisePct={remise} setRemise={withRemise ? setRemise : undefined} defaultTva={defaultTva} />
+        <DocLines lignes={lignes} setLignes={setLignes} fraisSupp={frais} setFrais={withFrais ? setFrais : undefined} remisePct={remise} setRemise={withRemise ? setRemise : undefined} defaultTva={defaultTva} devise={form.devise === 'EUR' ? 'EUR' : 'DHS'} />
         {extra?.(form, set)}
         {err && <div className="form-error" role="alert">{err}</div>}
         <div className="modal-foot"><button type="button" className="btn" onClick={onClose}>Annuler</button><button className="btn primary" disabled={busy}>{busy ? 'Enregistrement…' : submitLabel}</button></div>

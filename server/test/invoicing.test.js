@@ -87,3 +87,11 @@ test('quote converts to a single invoice even with a double click', async () => 
   const [a, b] = await Promise.all([post(`devis/${d._id}/convertir`, {}), post(`devis/${d._id}/convertir`, {})]);
   assert.deepEqual([a.status, b.status].sort(), [201, 409]);
 });
+
+test('EUR invoice: amounts stay in MAD, the rate is frozen on the invoice', async () => {
+  const m = ok(await post('missions', mission({ mode: 'km', prixKm: 10.8, tva: 0, trajets: [trip({ kmClient: 3705 })] })), 201);
+  const f = ok(await post('factures/depuis-missions', { client: cl, missionIds: [m._id] }), 201);
+  assert.deepEqual([f.devise, f.taux, f.totalTTC], ['EUR', 10.8, 40014]);
+  const mad = ok(await post('factures', { client: cl, date: D, lignes: [{ designation: 'Transport', qte: 1, pu: 100, tva: 20 }] }), 201);
+  assert.deepEqual([mad.devise, mad.taux], ['MAD', 1]);
+});

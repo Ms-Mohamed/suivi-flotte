@@ -85,7 +85,7 @@ test('facturation : depuis missions, émission numérotée, paiements, avoirs, r
   assert.equal((await post('factures/depuis-missions', { client: cl, missionIds: [plan._id], date: today }, S)).status, 400);
   assert.equal((await post('factures/depuis-missions', { client: cl2, missionIds: [mission._id], date: today }, S)).status, 400);   // autre client
   facture = ok(await post('factures/depuis-missions', { client: cl, missionIds: [mission._id], date: today }, S), 201);
-  assert.equal(facture.statut, 'brouillon'); assert.equal(facture.numero, ''); assert.equal(facture.lignes.length, 2);
+  assert.equal(facture.statut, 'brouillon'); assert.equal(facture.numero, ''); assert.equal(facture.lignes.length, 8);   // 2 lignes du dossier + 5 frais habituels + détail du trajet
   assert.equal(facture.totalHT, 2600); assert.equal(facture.totalTTC, 3120);
   const tot = facture.totalTTC;
   // la mission est verrouillée et ne peut pas être facturée deux fois
