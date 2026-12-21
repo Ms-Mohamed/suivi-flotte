@@ -28,7 +28,7 @@ function PairPanel({ employe, nom, canWrite, onClose }) {
     if (window.confirm(L(`Remove the phone of ${nom}? It stops working immediately.`, `Retirer le téléphone de ${nom} ? Il cessera de fonctionner immédiatement.`))) act(() => api(`/driver-pairings/${p._id}`, { method: 'DELETE' }));
   };
   return (
-    <Modal title={`${L('Phone of', 'Téléphone de')} ${nom}`} onClose={onClose}>
+    <Modal wide title={`${L('Phone of', 'Téléphone de')} ${nom}`} onClose={onClose}>
       {!rows ? <div className="center"><Spinner /></div> : (
         <div className="form pair-panel">
           <p className="muted">{L('The driver taps the WhatsApp link once; his phone then stays signed in as long as he has an open dossier.', "Le chauffeur ouvre le lien WhatsApp une seule fois ; son téléphone reste ensuite connecté tant qu'il a un dossier ouvert.")}</p>
