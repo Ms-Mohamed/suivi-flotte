@@ -134,7 +134,7 @@ function Shell() {
           <Route path="couts-camions" element={<TruckCosts />} />
           {['pneus', 'adblue', 'peage', 'insurance', 'lease', 'deprication'].map((c) => <Route key={c} path={`couts-camions/${c}`} element={<TruckCosts cat={c} />} />)}
           <Route path="tous-les-couts" element={<GlobalCosts />} />
-          {['office', 'trucks', 'shipments', 'deplacement', 'salary'].map((c) => <Route key={c} path={`tous-les-couts/${c}`} element={<GlobalCosts cat={c} />} />)}
+          {['lignes', 'maintenance', 'pneus', 'carburant', 'peage', 'trucks', 'deplacement', 'salary', 'shipments', 'achats', 'office'].map((c) => <Route key={c} path={`tous-les-couts/${c}`} element={<GlobalCosts cat={c} />} />)}
           <Route path="chauffeurs/liste" element={user.role === 'admin' ? <RH.Chauffeurs /> : <Navigate to="/" replace />} />
           <Route path="chauffeurs/documents" element={<AdminDocuments scope="chauffeur" />} />
           <Route path="chauffeurs/alarmes" element={<DocumentAlerts scope="chauffeur" />} />

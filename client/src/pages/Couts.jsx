@@ -1,6 +1,7 @@
-// Coûts : « trucks › all costs » (par camion et par type), « Administration › all costs » (bureau, camions, expéditions, déplacements, salaires)
+// Coûts : « trucks › all costs » (par camion et par type), « Administration › all costs » (tous les coûts du projet)
 // et import des factures carburant Nieves / Shell / AS24.
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Upload, CheckCircle2 } from 'lucide-react';
 import { upload } from '../api.js';
 import { useApp } from '../App.jsx';
@@ -31,22 +32,52 @@ export function TruckCosts({ cat }) {
   );
 }
 
-export const GLOBAL_CATS = [['office', L('Office', 'Bureau')], ['trucks', L('Trucks', 'Camions')], ['shipments', L('Shipments', 'Expéditions')], ['deplacement', L('Deplacement', 'Déplacement')], ['salary', L('Salary', 'Salaires')]];
-const GLOBAL_LABEL = Object.fromEntries(GLOBAL_CATS);
+export const GLOBAL_CATS = [['maintenance', 'Maintenance'], ['pneus', L('Tyres', 'Pneus')], ['carburant', L('Fuel & AdBlue', 'Gasoil & AdBlue')], ['peage', L('Tolls', 'Péages')], ['trucks', L('Other truck costs', 'Autres coûts camions')],
+  ['deplacement', L('Driver expenses', 'Dépenses chauffeurs')], ['salary', L('Salaries & driver days', 'Salaires & jours chauffeurs')], ['shipments', L('Shipments', 'Expéditions')], ['achats', L('Purchases', 'Achats')], ['office', L('Office', 'Bureau')]];
+const GLOBAL_LABEL = { ...Object.fromEntries(GLOBAL_CATS), lignes: L('every line', 'toutes les lignes') };
 const GLOBAL_HELP = {
-  office: L('Expenses not linked to a truck', 'Dépenses non rattachées à un camion'), trucks: L('All truck costs of the months covered', 'Tous les coûts camions des mois couverts'),
-  shipments: L('Dossier costs: subcontractor, charges, shipment costs', 'Coûts des dossiers : sous-traitant, charges, frais d’expédition'), deplacement: L('Driver expenses on trips', 'Dépenses des chauffeurs sur les trajets'), salary: L('Gross salary of validated payslips', 'Brut des bulletins validés'),
+  maintenance: L('Maintenance entries, breakdowns with a cost, repair expenses', 'Interventions, pannes chiffrées, dépenses de réparation'), pneus: L('Tyres from Maintenance and Expenses', 'Pneus saisis dans Entretien et Dépenses'),
+  carburant: L('Fill-ups, imported fuel statements, validated driver fill-ups', 'Pleins, relevés importés, pleins validés des chauffeurs'), peage: L('Tolls imported or entered by hand', 'Péages importés ou saisis'),
+  trucks: L('Insurance, lease, tax, GPS, depreciation and other truck costs', 'Assurance, leasing, taxe, GPS, amortissement et autres coûts des camions'), deplacement: L('What drivers spent on the road (validated)', 'Ce que les chauffeurs ont dépensé en route (validé)'),
+  salary: L('Payslips + driver days not yet on a payslip', 'Bulletins + jours chauffeurs pas encore sur un bulletin'), shipments: L('Subcontractors and dossier costs (parking, CMR, MA…)', 'Sous-traitants et frais de dossier (parking, CMR, MA…)'),
+  achats: L('Supplier purchases excl. VAT (fuel statements are under Fuel)', 'Achats fournisseurs HT (relevés carburant comptés dans Gasoil)'), office: L('Expenses without a truck, TMSA, manual cash payments (not bank deposits or advances)', 'Dépenses sans camion, TMSA, sorties de caisse manuelles (hors dépôts en banque et avances)'),
+  lignes: L('Every cost of the project, line by line', 'Chaque coût du projet, ligne par ligne'),
 };
-/** Administration › all costs : synthèse, ou détail d'une catégorie. */
-export function GlobalCosts({ cat }) {
-  const rows = (d) => (cat ? d.lignes[cat] : GLOBAL_CATS.map(([k, l]) => ({ id: k, libelle: l, aide: GLOBAL_HELP[k], montant: d.totals[k] })));
+/** Page où corriger une ligne, selon son origine. */
+const ORIGINES = { maintenance: ['/maintenance', 'Maintenance'], gasoil: ['/gasoil', L('Fuel', 'Gasoil')], operation: ['/operations', L('Operations', 'Opérations')], fiche: ['/camions', L('Monthly truck sheet', 'Fiche mensuelle')], depense: ['/depenses', L('Expenses', 'Dépenses')], dossier: ['', 'Dossier'],
+  chauffeur: ['/application-chauffeurs', L('Driver app', 'Application chauffeur')], paie: ['/rh/paie', L('Payroll', 'Paie')], jours: ['/application-chauffeurs', L('Driver days', 'Jours chauffeur')], achat: ['/achats', L('Purchases', 'Achats')], panne: ['/pannes', L('Breakdowns', 'Pannes')], tmsa: ['/tmsa', 'TMSA'], caisse: ['/caisse', L('Cash book', 'Caisse')] };
+const Origine = ({ r }) => { const [to, label] = ORIGINES[r.source] || ['', r.source]; return <Link to={r.dossierId ? `/dossier/${r.dossierId}` : to}>{label}</Link>; };
+const dateCout = (r) => (r.date.length === 10 ? fmtDate(r.date) : `${r.date.slice(5)}/${r.date.slice(0, 4)}`);
+const LIGNES_COLS = [{ label: 'Date', render: dateCout }, { label: L('Label', 'Libellé'), key: 'libelle' }, { label: L('Detail', 'Détail'), key: 'detail' }, { label: L('Entered in', 'Saisi dans'), render: (r) => <Origine r={r} />, print: (r) => ORIGINES[r.source]?.[1] || '' }];
+const MONTANT_COL = { label: L('Amount', 'Montant'), align: 'r', render: (r) => mny(r.montant) };
+
+/** Ce qui manque encore dans les totaux : saisies des chauffeurs à valider, mois sans paie. */
+function Manques({ d }) {
+  const mois = d.moisSansPaie || [];
+  if (!d.attente?.nb && !mois.length) return null;
   return (
-    <ReportPage key={cat || 'all'} title={cat ? `${L('Costs', 'Coûts')} — ${GLOBAL_LABEL[cat]}` : L('All costs', 'Tous les coûts')} subtitle={cat ? GLOBAL_HELP[cat] : L('Office, trucks, shipments, deplacement and salary in one place', 'Bureau, camions, expéditions, déplacements et salaires au même endroit')}
-      endpoint="/couts/global" dateFrom rows={rows}
-      kpis={(d) => (cat ? [{ label: GLOBAL_LABEL[cat], value: mny(d.totals[cat]) }, { label: L('Lines', 'Lignes'), value: d.lignes[cat].length }] : [{ label: 'Total', value: mny(d.totals.total) }, ...GLOBAL_CATS.map(([k, l]) => ({ label: l, value: mny(d.totals[k]) }))])}
-      columns={cat ? [{ label: 'Date', render: (r) => (r.date && r.date.length === 10 ? fmtDate(r.date) : r.date || '') }, { label: L('Label', 'Libellé'), key: 'libelle' }, ...(cat === 'office' ? [{ label: L('Category', 'Catégorie'), key: 'categorie' }] : []), { label: L('Amount', 'Montant'), align: 'r', render: (r) => mny(r.montant) }]
-        : [{ label: L('Category', 'Catégorie'), render: (r) => <strong>{r.libelle}</strong>, print: (r) => r.libelle }, { label: '', render: (r) => <span className="muted">{r.aide}</span>, print: (r) => r.aide }, { label: L('Amount', 'Montant'), align: 'r', render: (r) => mny(r.montant) }]}
-      totalRow={(d) => (cat ? ['', 'Total', ...(cat === 'office' ? [''] : []), mny(d.totals[cat])] : ['Total', '', mny(d.totals.total)])}
+    <div className="card" style={{ padding: '12px 16px', marginBottom: 14, display: 'grid', gap: 6 }}>
+      <strong>{L('Not in these totals yet', 'Pas encore dans ces totaux')}</strong>
+      {d.attente?.nb > 0 && <span><Link to="/application-chauffeurs">{L(`${d.attente.nb} driver entries to validate`, `${d.attente.nb} saisies chauffeurs à valider`)}</Link> — {mny(d.attente.montant)}</span>}
+      {mois.length > 0 && <span><Link to="/rh/paie">{L('Payroll not generated', 'Paie non générée')}</Link> — {mois.map((m) => `${m.slice(5)}/${m.slice(0, 4)}`).join(', ')} : {L('monthly salaries of these months are missing.', 'il manque les salaires mensuels de ces mois.')}</span>}
+    </div>
+  );
+}
+
+/** Administration › all costs : synthèse, toutes les lignes (cat « lignes »), ou détail d'une catégorie. */
+export function GlobalCosts({ cat }) {
+  const tout = cat === 'lignes';
+  const lignes = (d) => (tout ? GLOBAL_CATS.flatMap(([k]) => d.lignes[k] || []).sort((a, b) => b.date.localeCompare(a.date)) : d.lignes[cat]) || [];
+  const total = (d) => (tout ? d.totals.total : d.totals[cat]) || 0;
+  const rows = (d) => (!d.totals ? [] : cat ? lignes(d) : GLOBAL_CATS.map(([k, l]) => ({ id: k, libelle: l, aide: GLOBAL_HELP[k], nb: d.lignes[k].length, montant: d.totals[k] })));
+  return (
+    <ReportPage key={cat || 'all'} title={cat ? `${L('Costs', 'Coûts')} — ${GLOBAL_LABEL[cat]}` : L('All costs', 'Tous les coûts')} subtitle={cat ? GLOBAL_HELP[cat] : L('Every cost of the project in one place, each counted once. Click a category to see its lines.', 'Tous les coûts du projet au même endroit, chacun compté une fois. Cliquez sur une catégorie pour voir ses lignes.')}
+      endpoint="/couts/global" dateFrom rows={rows} notice={(d) => <Manques d={d} />}
+      kpis={(d) => (!d.totals ? [] : cat ? [{ label: tout ? 'Total' : GLOBAL_LABEL[cat], value: mny(total(d)) }, { label: L('Lines', 'Lignes'), value: lignes(d).length }]
+        : [{ label: 'Total', value: mny(d.totals.total) }, ...['maintenance', 'carburant', 'deplacement', 'salary', 'achats'].map((k) => ({ label: GLOBAL_LABEL[k], value: mny(d.totals[k]) }))])}
+      columns={cat ? [...LIGNES_COLS, ...(tout ? [{ label: L('Category', 'Catégorie'), render: (r) => GLOBAL_LABEL[r.categorie] }] : []), MONTANT_COL]
+        : [{ label: L('Category', 'Catégorie'), render: (r) => <Link to={`/tous-les-couts/${r.id}`}><strong>{r.libelle}</strong></Link>, print: (r) => r.libelle }, { label: L('What it contains', 'Contenu'), render: (r) => <span className="muted">{r.aide}</span>, print: (r) => r.aide }, { label: L('Lines', 'Lignes'), align: 'r', key: 'nb' }, MONTANT_COL]}
+      totalRow={(d) => (cat ? ['Total', '', '', '', ...(tout ? [''] : []), mny(total(d))] : ['Total', '', rows(d).reduce((s, r) => s + r.nb, 0), mny(d.totals?.total)])}
       emptyText={L('No cost in this period.', 'Aucun coût sur cette période.')} />
   );
 }

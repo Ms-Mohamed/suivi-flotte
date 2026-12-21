@@ -6,7 +6,8 @@ import { Truck, Entry, Operation, getSettings } from '../models.js';
 import { CODE_GAZOLE, MONTH_RE, montantBase, isOpsMonth, OPS_CODES, addMonths, localDate } from '../../../shared/calc.js';
 import { r2 } from '../../../shared/doc.js';
 import { wrap, httpError, plain } from './util.js';
-import { Depense, Mission, Bulletin } from './models.js';
+import { Depense } from './models.js';
+import { coutsGlobaux } from './coutsGlobal.js';
 import { looseKey, as24PlateKey, pdfRows, parseAs24, nievesColumns, parseNieves } from './fuelFormats.js';
 import { rawUpload } from './files.js';
 import { createAchatForImport } from './links.js';
@@ -173,25 +174,10 @@ export function mountCouts(r) {
   }));
 
   r.get('/couts/global', wrap(async (req, res) => {
-    const range = dayRange(req.query);
-    const from = req.query.from || `${new Date().getFullYear()}-01-01`; const to = req.query.to || localDate();
+    dayRange(req.query);   // valide les dates
+    const from = req.query.from || `${localDate().slice(0, 4)}-01-01`; const to = req.query.to || localDate();
     const { months } = monthRange({ from: from.slice(0, 7), to: to.slice(0, 7) });
-    const [deps, missions, bulletins, trucks] = await Promise.all([
-      Depense.find({ truck: null, date: { $gte: from, $lte: to } }).sort({ date: -1 }).lean(),
-      Mission.find({ statut: { $nin: ['annulee', 'brouillon'] } }).populate('client', 'nom').lean(),
-      Bulletin.find({ statut: { $in: ['validee', 'payee'] }, periode: { $in: months } }).populate('employe', 'nom').lean(),
-      truckCosts(months),
-    ]);
-    const inR = (d) => d && d >= range.from && d <= range.to && d >= from && d <= to;
-    const lignes = {
-      office: deps.map((d) => ({ date: d.date, libelle: d.libelle, categorie: d.categorie, montant: d.montant })),
-      trucks: trucks.items.filter((t) => t.total).map((t) => ({ libelle: t.immatriculation, montant: t.total, detail: t.byCat })),
-      shipments: missions.filter((m) => inR(m.dateMission)).map((m) => ({ date: m.dateMission, libelle: `${m.ref} — ${m.client?.nom || ''}`, montant: r2((m.coutTotal || 0) - (m.coutsLies || 0) - (m.trajets || []).reduce((s, t) => s + (t.depensesChauffeur || 0), 0)) })).filter((x) => x.montant),
-      deplacement: missions.flatMap((m) => (m.trajets || []).map((t) => ({ date: t.dateDepart || m.dateMission, libelle: `${m.ref} ${[t.depart, t.arrivee].filter(Boolean).join(' → ')}`, montant: t.depensesChauffeur || 0 }))).filter((x) => x.montant && inR(x.date)),
-      salary: bulletins.map((b) => ({ date: b.periode, libelle: b.employe?.nom || '', montant: b.brut })),
-    };
-    const totals = Object.fromEntries(Object.entries(lignes).map(([k, v]) => [k, r2(v.reduce((s, x) => s + x.montant, 0))]));
-    res.json({ from, to, totals: { ...totals, total: r2(Object.values(totals).reduce((a, b) => a + b, 0)) }, lignes });
+    res.json({ from, to, ...await coutsGlobaux({ from, to, months }) });
   }));
 
   const canImport = requireRole('saisie');

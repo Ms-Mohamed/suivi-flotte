@@ -45,7 +45,7 @@ export function PayModal({ title, endpoint, body, reste, onClose, onDone, modes 
 
 /** Page de rapport générique : filtres → GET → KPI + tableau + impression. */
 import { useOnDriverActivity } from '../DriverActivity.jsx';
-export function ReportPage({ title, subtitle, endpoint, filters = [], columns, rows = (d) => d.items, kpis, totalRow, dateFrom = false, extraParams, emptyText, printSubtitle, tabs, dossierOf, autoRefresh = false }) {
+export function ReportPage({ title, subtitle, endpoint, filters = [], columns, rows = (d) => d.items, kpis, totalRow, dateFrom = false, extraParams, emptyText, printSubtitle, tabs, dossierOf, autoRefresh = false, notice }) {
   const { settings } = useApp();
   const nav = useNavigate();
   const toast = useToast();
@@ -76,6 +76,7 @@ export function ReportPage({ title, subtitle, endpoint, filters = [], columns, r
       {!data ? <div className="center"><Spinner /></div> : (
         <>
           {kpis && <section className="kpis" style={{ gridTemplateColumns: `repeat(${Math.min(6, kpis(data).length)},minmax(0,1fr))` }}>{kpis(data).map((k, i) => <Kpi key={i} {...k} />)}</section>}
+          {notice?.(data)}
           {list.length === 0 ? <Empty icon={Inbox} title="Aucune donnée">{emptyText || 'Aucun résultat pour ces filtres.'}</Empty> : (
             <div className="card table-wrap" style={{ padding: 8 }}>
               <table className="tbl">
