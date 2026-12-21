@@ -11,7 +11,6 @@ import { wrap, httpError, isId, zId, zIdOpt, who } from './util.js';
 
 const { Schema } = mongoose;
 const OPEN = ['planifiee', 'en_cours'];
-const GRACE_MS = 3 * 3600 * 1000;       // après la fin du dossier, le chauffeur a 3 h pour finir d'envoyer son dernier rapport
 const SEEN_EVERY_MS = 5 * 60 * 1000;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sans I, O, 0, 1 : impossibles à confondre sur un téléphone
 const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
@@ -45,7 +44,6 @@ export function whatsappLink({ tel, nom, societe, code }) {
 }
 
 const hasOpenDossier = (emp) => Mission.exists({ statut: { $in: OPEN }, 'trajets.chauffeur': emp });
-const hasDossierOrGrace = (emp) => Mission.exists({ 'trajets.chauffeur': emp, $or: [{ statut: { $in: OPEN } }, { statut: 'terminee', updatedAt: { $gte: new Date(Date.now() - GRACE_MS) } }] });
 const end = (filter, etat, reason) => DriverPairing.updateMany(filter, { $set: { etat, endedAt: new Date(), endedReason: reason } });
 
 /** Appelé à chaque requête d'un téléphone appairé : la session n'est valable que tant qu'elle est active et que le chauffeur a un dossier. */
@@ -53,7 +51,7 @@ async function guard(pid, user) {
   if (!isId(String(pid))) return false;
   const p = await DriverPairing.findById(pid).lean();
   if (!p || p.etat !== 'active' || String(p.employe) !== String(user.employe)) return false;
-  if (!(await hasDossierOrGrace(p.employe))) { await end({ _id: p._id, etat: 'active' }, 'closed', 'dossier_termine'); return false; }
+  if (!(await hasOpenDossier(p.employe))) { await end({ _id: p._id, etat: 'active' }, 'closed', 'dossier_termine'); return false; }
   if (!p.lastSeenAt || Date.now() - new Date(p.lastSeenAt).getTime() > SEEN_EVERY_MS) await DriverPairing.updateOne({ _id: p._id }, { $set: { lastSeenAt: new Date() } });
   return true;
 }

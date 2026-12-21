@@ -112,11 +112,9 @@ test('pending codes are listed so the office can send them again', async () => {
   assert.equal(item.etat, 'pending'); assert.equal(item.code, p.code); assert.ok(item.whatsapp.includes('wa.me'));
 });
 
-test('the session closes when the dossier is finished (after a short grace to finish sending)', async () => {
+test('the session closes the moment the dossier is finished', async () => {
   const ph = await pairPhone(); ok(await get('driver/me', ph.H));
   await setMission({ statut: 'terminee', updatedAt: new Date() });
-  ok(await get('driver/me', ph.H));   // moins de 3 h : il peut finir d'envoyer son dernier rapport
-  await setMission({ updatedAt: new Date(Date.now() - 4 * 3600 * 1000) });
   const r = await get('driver/me', ph.H);
   assert.equal(r.status, 401); assert.equal(r.body.code, 'session_closed');
   assert.equal((await post('driver-pairings', { employe: emp })).status, 400, 'no open dossier: no new code');
