@@ -75,6 +75,7 @@ const settingsSchema = new Schema({
   seuilSurconso: { type: Number, default: 10, min: 0, max: 200 },
   // Taux de change d'affichage : 1 EUR = X MAD (bouton MAD / EUR du menu ; les montants enregistrés restent en MAD)
   tauxEurMad: { type: Number, default: 10.8, min: 0.01, max: 1000 },
+  prixKmClientEur: { type: Number, default: 12, min: 0, max: 1000 },   // prix par km client (EUR HT) proposé sur un nouveau dossier
   entreprise: { type: Schema.Types.Mixed, default: {} },   // en-tête des documents : adresse, ICE, IF, RC, patente, CNSS, tél, e-mail, RIB, mentions
   paie: { type: Schema.Types.Mixed, default: {} },   // taux de paie (CNSS, AMO, plafond, majoration heures sup.)
 }, { timestamps: true });

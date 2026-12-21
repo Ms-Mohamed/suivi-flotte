@@ -8,9 +8,10 @@ import { useApp } from '../App.jsx';
 import { Modal, NumInput, Spinner, useToast } from '../components.jsx';
 import { CrudPage, Pill, RefSelect, REFS, Tabs, idOf, initialFrom, payloadFrom } from '../crud.jsx';
 import { DocFormModal, DocSheet, BLSheet, PrintPortal } from '../docs.jsx';
-import { n2, fmtDate, todayStr, addDaysStr, mny, CUR_LABEL } from '../format.js';
+import { n2, fmtDate, todayStr, addDaysStr, mny, CUR_LABEL, eurToMad } from '../format.js';
 import { MODE_OPTS, MODE_LABEL, PayModal, ReglPill, ReportPage, SimpleLines, neg } from './common.jsx';
 import FactureSheet from '../FactureSheet.jsx';
+import { PRIX_KM_CLIENT_EUR } from '../../../shared/salaire.js';
 import { lignesModele } from '../../../shared/facture.js';
 import { TripsEditor, FraisEditor, tripsFromRow, EMPTY_TRIP } from './DossierParts.jsx';
 
@@ -66,7 +67,9 @@ export const missionFields = [
   { key: 'numeroBL', label: 'N° BL client' }, { key: 'marchandise', label: 'Marchandise' },
   { key: 'tonnage', label: 'Tonnage', type: 'number', suffix: 't' },
   { key: 'mode', label: 'Tarification', type: 'select', options: (f) => [...(f.mode === 'tonnage' ? [['tonnage', 'Au tonnage (ancien dossier)']] : []), ['forfait', 'Forfait'], ['km', 'Au kilomètre (km client)']] },
-  { key: 'prixKm', label: 'Prix par km (HT)', type: 'number', suffix: 'DHS/km', show: (f) => f.mode === 'km' },
+  { key: 'prixKmEur', label: 'Prix par km client (HT)', type: 'number', suffix: '€/km', show: (f) => f.mode === 'km' },
+  // Anciens dossiers au kilomètre, tarifés en dirhams
+  { key: 'prixKm', label: 'Prix par km (HT)', type: 'number', suffix: 'DHS/km', show: (f) => f.mode === 'km' && !(f.prixKmEur > 0) },
   { key: 'prixUnitaire', label: 'Prix par tonne (HT)', type: 'number', suffix: 'DHS/t', show: (f) => f.mode === 'tonnage' },
   { key: 'prixForfait', label: 'Prix forfaitaire (HT)', type: 'money', show: (f) => f.mode === 'forfait' },
   TVA_FIELD,
@@ -82,7 +85,7 @@ export const missionFields = [
   // Maintenance, et « Dépenses du chauffeur » de chaque trajet. Affichée seulement pour les anciens dossiers qui en ont encore.
   { key: 'charges', label: 'Charges (ancienne saisie)', type: 'custom', default: [], span: 2, show: (f) => (f.charges || []).length > 0, render: (v, c) => <ChargesEditor value={v} onChange={c} /> },
   { key: '_recap', label: 'Récapitulatif', type: 'custom', noPayload: true, span: 2, render: (_v, _c, f) => {
-    const m = calcMission(f); const ch = [...(f.charges || []), ...(f.fraisDossier || [])].reduce((s, c) => s + (c.montant || 0), 0) + (f.trajets || []).reduce((s, t) => s + (t.depensesChauffeur || 0), 0) + (f.coutsLies || 0);
+    const m = calcMission(f.prixKmEur > 0 ? { ...f, prixKm: eurToMad(f.prixKmEur) } : f); const ch = [...(f.charges || []), ...(f.fraisDossier || [])].reduce((s, c) => s + (c.montant || 0), 0) + (f.trajets || []).reduce((s, t) => s + (t.depensesChauffeur || 0), 0) + (f.coutsLies || 0);
     const cst = f.type === 'soustraite' ? (f.modeST === 'forfait' ? f.coutST : (f.tonnage || 0) * (f.prixUnitaireST || 0)) : 0;
     return <div className="op-total" style={{ flexWrap: 'wrap', gap: 14 }}><span>Total HT <b>{mny(m.totalHT)}</b></span><span>TTC <b>{mny(m.totalTTC)}</b></span><span>Coûts <b>{mny(cst + ch)}</b></span><span className={neg(m.totalHT - cst - ch)}>Marge estimée <b>{mny(m.totalHT - cst - ch)}</b></span></div>;
   } },
@@ -103,12 +106,12 @@ export function useFacturerDossier() {
       toast('Brouillon de facture créé — contrôlez-le puis émettez-le dans Factures'); setPreview(f); if (after) after();
     } catch (e) { toast(e.message, 'err'); }
   };
-  const node = preview && <PrintPortal onClose={() => setPreview(null)} title="Facture (brouillon)"><DocSheet kind="facture" doc={preview} tiers={{ ...preview.clientSnap }} settings={settings} brouillon /></PrintPortal>;
+  const node = preview && <PrintPortal onClose={() => setPreview(null)} title="Facture (brouillon)"><FactureSheet doc={preview} tiers={preview.clientSnap} settings={settings} /></PrintPortal>;
   return [facturer, node];
 }
 
 export function Missions() {
-  const toast = useToast();
+  const { settings } = useApp(); const toast = useToast();
   const [facturer, factureNode] = useFacturerDossier();
   const statutRapide = async (row, statut, reload) => {
     try { await api(`/missions/${row._id}`, { method: 'PUT', body: payloadFrom(missionFields, { ...initialFrom(missionFields, {}, row), statut }) }); toast('Statut mis à jour'); reload(); } catch (e) { toast(e.message, 'err'); }
@@ -117,7 +120,7 @@ export function Missions() {
   return (
     <>
       <CrudPage title="Dossiers" subtitle="Transports réalisés pour vos clients — alimentent la rentabilité et les factures" endpoint="/missions" addLabel="Nouveau dossier" fields={missionFields} dateFilter searchPlaceholder="Réf, BL, ville, client, camion…"
-        defaults={{ type: 'interne', statut: 'planifiee', mode: 'forfait', modeST: 'forfait', tva: 20, dateMission: todayStr(), trajets: [{ ...EMPTY_TRIP }] }} rowLock={(r) => !!r.facture}
+        defaults={{ type: 'interne', statut: 'planifiee', mode: 'km', prixKmEur: settings?.prixKmClientEur ?? PRIX_KM_CLIENT_EUR, modeST: 'forfait', tva: 20, dateMission: todayStr(), trajets: [{ ...EMPTY_TRIP }] }} rowLock={(r) => !!r.facture}
         filters={[{ key: 'client', label: 'Client', type: 'ref', ref: 'clients' }, { key: 'statut', label: 'Statut', options: Object.entries(MISSION_ST).map(([v, [l]]) => [v, l]) }, { key: 'type', label: 'Type', options: [['interne', 'Interne'], ['soustraite', 'Sous-traitée']] }, { key: 'truck', label: 'Camion', type: 'ref', ref: 'trucks' }]}
         kpis={(d) => [{ label: 'Missions', value: d.kpis?.total ?? 0, sub: `${d.kpis?.en_cours ?? 0} en cours · ${d.kpis?.planifiee ?? 0} planifiées` }, { label: 'Terminées', value: d.kpis?.terminee ?? 0 }, { label: 'Tonnage', value: `${n2(d.kpis?.tonnage)} t` },
           { label: 'Chiffre HT', value: mny(d.kpis?.totalHT), sub: 'hors brouillons et annulées' }, { label: 'À facturer', value: mny(d.kpis?.montantNonFacture), sub: `${d.kpis?.nonFacturees ?? 0} mission(s) terminée(s)`, tone: d.kpis?.nonFacturees ? 'neg' : '' }]}

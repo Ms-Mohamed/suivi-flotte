@@ -4,13 +4,14 @@ import { api, download, upload } from '../api.js';
 import { useApp } from '../App.jsx';
 import { NumInput, Modal, useToast } from '../components.jsx';
 import { fmtSize, fmtDateTime } from '../format.js';
+import NumeroFactureCard from './NumeroFactureCard.jsx';
 
 const ENT = { adresse: '', ville: '', telephone: '', email: '', ice: '', if: '', rc: '', patente: '', cnss: '', banque: '', rib: '', mentions: '' };
 const ENT_LABELS = [['adresse', 'Adresse'], ['ville', 'Ville'], ['telephone', 'Téléphone'], ['email', 'E-mail'], ['ice', 'ICE'], ['if', 'Identifiant fiscal (IF)'], ['rc', 'RC'], ['patente', 'Patente'], ['cnss', 'N° CNSS employeur'], ['banque', 'Banque'], ['rib', 'RIB']];
 
 export default function Settings() {
   const { settings, setSettings, user } = useApp();
-  const [f, setF] = useState({ societe: settings.societe, tauxIS: settings.tauxIS, cotisationMinimale: settings.cotisationMinimale, cotisationMinimaleActive: settings.cotisationMinimaleActive, dateBascule: settings.dateBascule || '', seuilSurconso: settings.seuilSurconso ?? 10, tauxEurMad: settings.tauxEurMad ?? 10.8, entreprise: { ...ENT, ...(settings.entreprise || {}) } });
+  const [f, setF] = useState({ societe: settings.societe, tauxIS: settings.tauxIS, cotisationMinimale: settings.cotisationMinimale, cotisationMinimaleActive: settings.cotisationMinimaleActive, dateBascule: settings.dateBascule || '', seuilSurconso: settings.seuilSurconso ?? 10, tauxEurMad: settings.tauxEurMad ?? 10.8, prixKmClientEur: settings.prixKmClientEur ?? 12, entreprise: { ...ENT, ...(settings.entreprise || {}) } });
   const [pw, setPw] = useState({ actuel: '', nouveau: '' });
   const toast = useToast();
   const save = async (e) => { e.preventDefault(); try { setSettings(await api('/settings', { method: 'PUT', body: f })); toast('Paramètres enregistrés — tous les résultats sont recalculés'); } catch (x) { toast(x.message, 'err'); } };
@@ -26,7 +27,8 @@ export default function Settings() {
           <label className="field"><span>Cotisation minimale (sur les produits)</span><NumInput value={f.cotisationMinimale} onChange={(v) => setF({ ...f, cotisationMinimale: Math.min(100, v) })} suffix="%" /></label>
         </div>
         <label className="field"><span>Taux de change : 1 EUR = … MAD (bouton MAD / EUR)</span><NumInput value={f.tauxEurMad} onChange={(v) => setF({ ...f, tauxEurMad: v })} suffix="MAD" aria-label="Taux de change EUR en MAD" /></label>
-        <p className="muted small">Sert uniquement à l’affichage : le bouton MAD / EUR du menu convertit les montants affichés avec ce taux. Les montants enregistrés, les saisies et les documents imprimés restent en MAD. Mettez ce taux à jour vous-même.</p>
+        <p className="muted small">Sert au bouton MAD / EUR du menu et aux factures en EUR (chaque facture garde le taux du jour où elle est créée). Les montants enregistrés restent en MAD. Mettez ce taux à jour vous-même.</p>
+        <label className="field"><span>Prix par km client (proposé sur chaque nouveau dossier)</span><NumInput value={f.prixKmClientEur} onChange={(v) => setF({ ...f, prixKmClientEur: v })} suffix="€/km" aria-label="Prix par km client en EUR" /></label>
         <label className="check"><input type="checkbox" checked={f.cotisationMinimaleActive} onChange={(e) => setF({ ...f, cotisationMinimaleActive: e.target.checked })} />Appliquer la cotisation minimale comme plancher d’impôt</label>
         <p className="muted small">Estimation de l’impôt T = max (IS × résultat brut positif ; cotisation minimale × produits). Vous pouvez aussi saisir T à la main sur chaque situation mensuelle. Faites valider ces taux par votre comptable.</p>
         <div className="modal-foot"><button className="btn primary"><Save size={17} />Enregistrer</button></div>
@@ -40,6 +42,7 @@ export default function Settings() {
         <p className="muted small" style={{ margin: 0 }}>Ces informations apparaissent sur les devis, factures, avoirs, bons de livraison, bulletins de paie et relevés imprimés. Vérifiez les mentions légales obligatoires avec votre comptable.</p>
         <div className="modal-foot"><button className="btn primary"><Save size={17} />Enregistrer</button></div>
       </form>
+      <NumeroFactureCard />
       <form className="card form" onSubmit={save}>
         <div className="card-head"><h3><CalendarClock size={18} />Mode opérations — mois de bascule</h3></div>
         <p className="muted small" style={{ margin: 0 }}>À partir de ce mois, les <b>recettes</b> et les <b>charges variables</b> (gazole, pneus, maintenance, péages, frais de route) viennent <b>uniquement des opérations datées</b> : la saisie mensuelle de ces postes est ignorée, ce qui évite de compter deux fois. Les charges fixes, la taxe annuelle, l’amortissement et l’impôt restent saisis dans la fiche du mois. Les mois précédents ne changent pas.</p>

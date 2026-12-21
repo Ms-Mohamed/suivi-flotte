@@ -41,6 +41,7 @@ const settingsBody = z.object({
   dateBascule: z.string().regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/, 'Mois de bascule invalide (AAAA-MM)').default(''),
   seuilSurconso: z.number().min(0).max(200).default(10),
   tauxEurMad: z.number().min(0.01).max(1000).default(10.8),
+  prixKmClientEur: z.number().min(0).max(1000).optional(),
   entreprise: z.object(Object.fromEntries(['adresse', 'ville', 'ice', 'if', 'rc', 'patente', 'cnss', 'telephone', 'email', 'rib', 'banque', 'mentions'].map((k) => [k, z.string().trim().max(k === 'mentions' ? 400 : 120).default('')]))).optional(),
 });
 

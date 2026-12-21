@@ -8,6 +8,7 @@ import { wrap, httpError, isId, today, zDateOpt, zIdOpt, zMoney, zText } from '.
 import { DriverLog, Employe, Mission } from './models.js';
 import { rawUpload, storeUpload, sendStored, removeStored } from './files.js';
 import { dayRange } from './dossiers.js';
+import { paieDuTelephone } from './salaireChauffeur.js';
 import { openPanneFromSos, startMissionFromLog, addExpenseToMission } from './driverLinks.js';
 
 export const LOG_TYPES = { debut: 'Début de service', fin: 'Fin de service', controle: 'Contrôle camion / remorque', plein: 'Plein gasoil / AdBlue', document: 'Document (CMR, chargement…)', evenement: 'Événement (passation, urgence, frais, message…)' };
@@ -79,6 +80,8 @@ export function mountDriverApp(r) {
       bureau: { societe: settings.societe || '', telephone: settings.entreprise?.telephone || '' },
       missions: missions.map((m) => driverView(m, emp._id)),
       aujourdhui: logs.map(publicLog),
+      // La paie est un complément : une erreur de calcul ne doit pas bloquer l'application du chauffeur.
+      paie: await paieDuTelephone(emp).catch((err) => { console.error('[paie-chauffeur]', err.message); return null; }),
     });
   }));
   r.post('/driver/logs', wrap(async (req, res) => {

@@ -4,13 +4,16 @@ import { Plus, Trash2 } from 'lucide-react';
 import { NumInput } from '../components.jsx';
 import { RefSelect, REFS, idOf, useOptions } from '../crud.jsx';
 import { L } from '../format.js';
+import { zoneTrajet } from '../../../shared/salaire.js';
+
+export const ZONE_LABEL = { maroc: L('Morocco', 'Maroc'), etranger: L('Abroad', 'Étranger') };
 
 export const FRAIS_CATS = [['parking', 'Parking'], ['telephone', L('Telephone', 'Téléphone')], ['ma', 'MA'], ['cmr', 'CMR'], ['tryptique', L('Tryptic', 'Triptyque')], ['autre', L('Other', 'Autre')]];
 export const FRAIS_LABEL = Object.fromEntries(FRAIS_CATS);
 export const DOSSIER_DOCS = [['tryptique', L('Tryptic', 'Triptyque')], ['cmr', 'CMR'], ['packing_list', 'Packing list'], ['facture', L('Invoice', 'Facture')], ['bl', 'BL'], ['bad', 'BAD'], ['autre', L('Other', 'Autre')]];
 export const AVANCE_MODES = [['especes', L('Cash', 'Espèces')], ['virement', L('Transfer', 'Virement')], ['carte', L('Card', 'Carte')], ['cheque', L('Cheque', 'Chèque')]];
 
-export const EMPTY_TRIP = { truck: '', chauffeur: '', remorque: '', depart: '', arrivee: '', dateDepart: '', dateArrivee: '', kmCamion: 0, kmClient: 0, avance: 0, avanceMode: 'especes', depensesChauffeur: 0, note: '' };
+export const EMPTY_TRIP = { truck: '', chauffeur: '', remorque: '', depart: '', arrivee: '', dateDepart: '', dateArrivee: '', kmCamion: 0, kmClient: 0, avance: 0, avanceMode: 'especes', depensesChauffeur: 0, note: '', zone: '' };
 /**
  * Trajets reçus du serveur (camion / chauffeur peuplés) → identifiants pour le formulaire.
  * Un ancien dossier sans trajet mais avec un en-tête (villes, dates, camion…) est repris en un trajet : il est enregistré ainsi à la prochaine modification.
@@ -53,6 +56,7 @@ export function TripsEditor({ value, onChange, sub = false }) {
             {!sub && <>
               <Field label={L('Truck', 'Camion')}><RefSelect url={REFS.trucks.url} label={REFS.trucks.label} value={t.truck} onChange={(v) => pickTruck(i, v)} empty="—" /></Field>
               <Field label={L('Driver', 'Chauffeur')}><RefSelect url={REFS.chauffeurs.url} label={REFS.chauffeurs.label} value={t.chauffeur} onChange={(v) => upd(i, 'chauffeur', v)} empty="—" /></Field>
+              <Field label={L('Driver paid for', 'Chauffeur payé pour')}><select value={t.zone || ''} onChange={(e) => upd(i, 'zone', e.target.value)}><option value="">{`${L('Automatic', 'Automatique')} (${ZONE_LABEL[zoneTrajet({ ...t, zone: '' })]})`}</option>{Object.entries(ZONE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
               <Field label={L('Trailer', 'Remorque')}><input value={t.remorque} onChange={(e) => upd(i, 'remorque', e.target.value)} /></Field>
               <Field label="km camion"><NumInput value={t.kmCamion} onChange={(v) => upd(i, 'kmCamion', v)} suffix="km" aria-label="km camion" /></Field>
             </>}

@@ -10,6 +10,7 @@ export const CUR = (() => { try { return localStorage.getItem('sf_cur') === 'EUR
 export const CUR_LABEL = CUR === 'EUR' ? 'EUR' : 'DHS';
 let eurRate = 10.8; // 1 EUR = eurRate MAD ; mis à jour depuis les paramètres
 export const setEurRate = (r) => { if (Number(r) > 0) eurRate = Number(r); };
+export const eurToMad = (v) => (v || 0) * eurRate;
 export const toCur = (v) => (CUR === 'EUR' ? (v || 0) / eurRate : v || 0);
 export function setCur(c) {
   try { localStorage.setItem('sf_cur', c === 'EUR' ? 'EUR' : 'MAD'); } catch { /* ignore */ }

@@ -4,7 +4,9 @@ import { Truck, Operation, getSettings } from '../models.js';
 import { PLAN, CODE_VENTES } from '../../../shared/calc.js';
 import { calcDoc, calcMission, kmFactures, statutReglement, r2 } from '../../../shared/doc.js';
 import { DEVISES, lignesFactureDossiers, referenceDossiers } from '../../../shared/facture.js';
+import { ZONES } from '../../../shared/salaire.js';
 import { mountCrud } from './crud.js';
+import { numeroFacture, mountNumeroFacture } from './numeroFacture.js';
 import { wrap, plain, who, httpError, isId, today, zDate, zDateOpt, zId, zIdOpt, zMoney, zAmount, zText, zTva, zMode, zLignes, zFrais, oid } from './util.js';
 import { Client, Mission, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Employe, SousTraitant, VehiculeST, PaiementST, nextNumber, nextSeq } from './models.js';
 
@@ -73,7 +75,7 @@ export async function syncMission(m) {
 export const FRAIS_DOSSIER = { parking: 'Parking', telephone: 'Téléphone', ma: 'MA', cmr: 'CMR', tryptique: 'Triptyque', autre: 'Autre' };
 const trajetBody = z.object({
   truck: zIdOpt, chauffeur: zIdOpt, remorque: zText(40), depart: zText(80), arrivee: zText(80), dateDepart: zDateOpt, dateArrivee: zDateOpt,
-  kmCamion: zMoney, kmClient: zMoney, avance: zMoney, avanceMode: zMode.default('especes'), depensesChauffeur: zMoney, note: zText(300),
+  kmCamion: zMoney, kmClient: zMoney, avance: zMoney, avanceMode: zMode.default('especes'), depensesChauffeur: zMoney, note: zText(300), zone: z.enum(['', ...ZONES]).default(''),
 });
 /** Numéro de dossier : D-AAAA-NNN. */
 // Compteur propre aux dossiers (le compteur « D-année » appartient aux devis).
@@ -113,7 +115,7 @@ export function headerFromTrips(b) {
 const missionBody = z.object({
   type: z.enum(['interne', 'soustraite']).default('interne'), client: zId, numeroBL: zText(40), villeCharge: zText(80), villeDecharge: zText(80),
   dateMission: zDate, dateChargement: zDateOpt, dateDechargement: zDateOpt, marchandise: zText(120), tonnage: zMoney, distance: zMoney,
-  mode: z.enum(['tonnage', 'forfait', 'km']).default('tonnage'), prixUnitaire: zMoney, prixForfait: zMoney, prixKm: zMoney, tva: zTva,
+  mode: z.enum(['tonnage', 'forfait', 'km']).default('tonnage'), prixUnitaire: zMoney, prixForfait: zMoney, prixKm: zMoney, prixKmEur: zMoney, tva: zTva,
   fraisChargement: zMoney, fraisDechargement: zMoney, fraisImmobilisation: zMoney, statut: z.enum(MISSION_STATUTS).default('planifiee'),
   truck: zIdOpt, remorque: zText(40), chauffeur: zIdOpt, sousTraitant: zIdOpt, vehiculeST: zIdOpt,
   modeST: z.enum(['tonnage', 'forfait']).default('forfait'), prixUnitaireST: zMoney, coutST: zMoney,
@@ -133,6 +135,8 @@ async function checkSousTraitancePaid(b, existing) {
   if (b.type !== 'soustraite' || String(b.sousTraitant) !== String(existing.sousTraitant)) throw httpError(409, `Ce dossier a déjà ${paid} DHS payés au sous-traitant : supprimez ces paiements avant de changer de type ou de sous-traitant`);
   if (b.coutST < paid - 0.005) throw httpError(400, `Le coût sous-traitant ne peut pas être inférieur à ce qui lui est déjà payé (${paid} DHS)`);
 }
+/** Prix au km fixé en euros : le prix en MAD suit le taux (une facture en EUR affiche ainsi toujours le prix convenu). */
+const avecPrixKm = (m, taux) => (m.mode === 'km' && m.prixKmEur > 0 ? { ...m, prixKm: Number((m.prixKmEur * taux).toFixed(8)) } : m);
 async function missionPre(b, req, existing) {
   if (existing && !(b.trajets || []).length) {
     const e = existing.toObject ? existing.toObject() : existing;
@@ -140,6 +144,7 @@ async function missionPre(b, req, existing) {
     if (b.type === 'interne') for (const k of ['truck', 'chauffeur']) if (!b[k]) b[k] = e[k] ? String(e[k]) : null;
   }
   headerFromTrips(b);
+  Object.assign(b, avecPrixKm(b, await tauxFacture('EUR')));
   Object.assign(b, calcMission(b), { totalHT: calcMission(b).totalHT, totalTTC: calcMission(b).totalTTC });
   delete b.base; delete b.frais; delete b.totalTVA;
   if (b.type === 'interne') { b.sousTraitant = null; b.vehiculeST = null; b.coutST = 0; }
@@ -308,6 +313,7 @@ export function mountCommercial(r) {
     search: ['numero', 'client.nom', 'camion', 'chauffeur', 'lieuLivraison'], pre: async (b, req, ex) => { if (!ex) b.numero = await nextNumber('BL', yearOf(b.date)); } });
 
   // ---------- Factures ----------
+  mountNumeroFacture(r);
   mountCrud(r, { path: '/factures', Model: Facture, body: factureBody, populate: [{ path: 'client', select: 'nom ice adresse ville email' }], sort: { date: -1, createdAt: -1 }, dateField: 'date', filters: ['client', 'statut'], refFilters: ['client'],
     search: ['numero', 'client.nom', 'prestation', 'observation'], view: factureView, lock: lockFacture,
     postFilter: (docs, q) => (q.reglement ? docs.filter((f) => factureView(f).reglement === q.reglement) : docs),
@@ -323,7 +329,8 @@ export function mountCommercial(r) {
       regrouper: z.boolean().default(false), devise: z.enum(DEVISES).default('EUR') }).parse(req.body);
     if (!b.missionIds.length && !b.locationIds.length) throw httpError(400, 'Sélectionnez au moins une mission ou une location');
     const { Location } = await import('./models.js');
-    const missions = await Mission.find({ _id: { $in: b.missionIds } }).populate('truck', 'immatriculation').lean();
+    const tauxEur = await tauxFacture('EUR');
+    const missions = (await Mission.find({ _id: { $in: b.missionIds } }).populate('truck', 'immatriculation').lean()).map((m) => avecPrixKm(m, tauxEur));
     const locations = await Location.find({ _id: { $in: b.locationIds } }).populate('truck', 'immatriculation').lean();
     if (missions.some((m) => m.statut !== 'terminee')) throw httpError(400, 'Seules les missions terminées peuvent être facturées');
     const lignesLocation = locations.map((l) => ({ designation: `Location ${l.truck?.immatriculation || ''} — ${l.ref} du ${l.dateDebut} au ${l.dateFin || l.dateDebut}`, qte: 1, pu: l.totalHT, tva: l.tva, unite: 'forfait', locationId: String(l._id) }));
@@ -345,7 +352,7 @@ export function mountCommercial(r) {
     if (f.statut !== 'brouillon') throw httpError(409, 'Facture déjà émise');
     if (!f.lignes.length || !(f.totalTTC > 0)) throw httpError(400, 'Une facture doit avoir au moins une ligne avec un montant');
     if (!(await Facture.findOneAndUpdate({ _id: f._id, statut: 'brouillon' }, { $set: { statut: 'emise' } }))) throw httpError(409, 'Facture déjà émise');
-    try { f.numero = await nextNumber('F', yearOf(f.date)); f.statut = 'emise'; f.reste = r2(f.totalTTC - f.paye - f.avoirs); await f.save(); }
+    try { f.numero = await numeroFacture(f.date); f.statut = 'emise'; f.reste = r2(f.totalTTC - f.paye - f.avoirs); await f.save(); }
     catch (e) { await Facture.updateOne({ _id: f._id, numero: { $in: [null, ''] } }, { $set: { statut: 'brouillon' } }); throw e; }
     res.json(factureView(plain(f)));
   }));

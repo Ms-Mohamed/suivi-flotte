@@ -95,3 +95,12 @@ test('EUR invoice: amounts stay in MAD, the rate is frozen on the invoice', asyn
   const mad = ok(await post('factures', { client: cl, date: D, lignes: [{ designation: 'Transport', qte: 1, pu: 100, tva: 20 }] }), 201);
   assert.deepEqual([mad.devise, mad.taux], ['MAD', 1]);
 });
+
+test('invoice numbers continue after the last number used, and never go back', async () => {
+  const issue = async (date) => { const f = ok(await post('factures', { client: cl, date, lignes: [{ designation: 'Transport', qte: 1, pu: 100, tva: 0 }] }), 201); return ok(await post(`factures/${f._id}/emettre`, {})).numero; };
+  assert.match(await issue('2026-12-09'), /^F-\d{4}-2026$/, 'old format until the last number is set');
+  assert.equal(ok(await put('numerotation-factures', { dernier: 664 })).dernier, 664);
+  assert.equal(await issue('2026-12-09'), '2612-F-00665');
+  assert.equal(await issue('2027-01-05'), '2701-F-00666');
+  assert.equal((await put('numerotation-factures', { dernier: 600 })).status, 409);
+});

@@ -11,6 +11,7 @@ import { n2, fmtDate, L } from '../format.js';
 import { ReportPage } from './common.jsx';
 import { MAX_UPLOAD, SubTabs } from './shared.jsx';
 import DriverSuivi from './DriverSuivi.jsx';
+import DriverPay from './DriverPay.jsx';
 import { DriverDayPage } from './DriverDay.jsx';
 
 export const LOG_TYPES = {
@@ -134,7 +135,8 @@ export function DriverLogsOffice() {
     if (!window.confirm(l.type === 'plein' ? L(`Validate this fill-up (${n2(l.litres)} L)? It will be booked as diesel for the truck.`, `Valider ce plein (${n2(l.litres)} L) ? Il sera enregistré en gasoil pour le camion.`) : L('Mark as checked?', 'Marquer comme vérifié ?'))) return;
     try { await api(`/driver-logs/${l._id}/valider`, { method: 'POST' }); toast(L('Validated', 'Validé')); setN((x) => x + 1); } catch (e) { toast(e.message, 'err'); }
   };
-  const tabs = <SubTabs value={tab} onChange={setTab} items={[['suivi', L('Today', 'Suivi du jour')], ['releves', L('Entries', 'Relevés')], ['km', L('Km sheet', 'Fiche km')]]} />;
+  const tabs = <SubTabs value={tab} onChange={setTab} items={[['suivi', L('Today', 'Suivi du jour')], ['releves', L('Entries', 'Relevés')], ['km', L('Km sheet', 'Fiche km')], ...(user.role === 'admin' ? [['paie', L('Driver pay', 'Paie chauffeurs')]] : [])]} />;
+  if (tab === 'paie') return <DriverPay tabs={tabs} />;
   if (tab === 'suivi') return <DriverSuivi tabs={tabs} onOpenLogs={() => setTab('releves')} />;
   if (tab === 'km') {
     return (

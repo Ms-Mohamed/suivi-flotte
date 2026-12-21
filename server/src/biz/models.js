@@ -34,7 +34,7 @@ export const Mission = make('Mission', {
   client: ref('Client', { required: true, index: true }), numeroBL: str(),
   villeCharge: str(), villeDecharge: str(), dateMission: { ...day, index: true }, dateChargement: day, dateDechargement: day,
   marchandise: str(), tonnage: money, distance: money,
-  mode: { type: String, enum: ['tonnage', 'forfait', 'km'], default: 'tonnage' }, prixUnitaire: money, prixForfait: money, prixKm: money, tva: { type: Number, default: 20 },
+  mode: { type: String, enum: ['tonnage', 'forfait', 'km'], default: 'tonnage' }, prixUnitaire: money, prixForfait: money, prixKm: money, prixKmEur: money, tva: { type: Number, default: 20 },
   fraisChargement: money, fraisDechargement: money, fraisImmobilisation: money,
   statut: { type: String, enum: ['brouillon', 'planifiee', 'en_cours', 'terminee', 'annulee'], default: 'planifiee', index: true },
   truck: ref('Truck', { default: null }), remorque: str(), chauffeur: ref('Employe', { default: null }),
@@ -44,7 +44,7 @@ export const Mission = make('Mission', {
   facture: ref('Facture', { default: null, index: true }), observation: str(),
   // Dossier : trajets (déplacements A → B), frais du dossier, documents joints, coûts gasoil/péage/AdBlue rattachés, historique des modifications
   trajets: [{ truck: ref('Truck', { default: null }), chauffeur: ref('Employe', { default: null }), remorque: str(), depart: str(), arrivee: str(), dateDepart: day, dateArrivee: day,
-    kmCamion: money, kmClient: money, avance: money, avanceMode: str({ default: 'especes' }), depensesChauffeur: money, note: str() }],
+    kmCamion: money, kmClient: money, avance: money, avanceMode: str({ default: 'especes' }), depensesChauffeur: money, note: str(), zone: str() }],
   fraisDossier: [{ _id: false, categorie: str(), montant: money, date: day, note: str() }],
   documents: [fileRef],
   operationsLiees: [ref('Operation')], coutsLies: money,
@@ -104,10 +104,13 @@ export const Avance = make('Avance', { employe: ref('Employe', { required: true,
 export const PrimeRetenue = make('PrimeRetenue', { employe: ref('Employe', { required: true, index: true }), date: { ...day, index: true }, type: { type: String, enum: ['prime', 'retenue'], required: true }, libelle: str({ required: true }), montant: { type: Number, required: true }, source: { type: String, default: 'manuel' }, refId: str() });
 export const Bulletin = make('Bulletin', {
   employe: ref('Employe', { required: true, index: true }), periode: { type: String, required: true, match: /^\d{4}-(0[1-9]|1[0-2])$/, index: true },
-  base: money, joursTravailles: money, heures: money, heuresSup: money, montantHeuresSup: money, absences: money, retenueAbsences: money, primes: money, retenues: money, avances: money,
+  base: money, joursTravailles: money, heures: money, heuresSup: money, montantHeuresSup: money, absences: money, retenueAbsences: money, primes: money, retenues: money, avances: money, indemnites: money,
   brut: money, cnss: money, amo: money, ir: money, net: money, statut: { type: String, enum: ['brouillon', 'validee', 'payee'], default: 'brouillon' }, datePaiement: day, modePaiement: str(),
   detail: { type: Schema.Types.Mixed, default: {} },
 }, [[{ employe: 1, periode: 1 }, { unique: true }]]);
+
+/** Jour de déplacement corrigé par le bureau (sinon il est calculé depuis les dossiers et les relevés du téléphone). */
+export const JourChauffeur = make('JourChauffeur', { employe: ref('Employe', { required: true }), date: { ...day, required: true }, zone: { type: String, enum: ['maroc', 'etranger', 'aucun'], required: true }, par: str() }, [[{ employe: 1, date: 1 }, { unique: true }]]);
 
 // ---------- Documents chauffeurs / bureau (alarmes d'expiration) ----------
 export const DocumentAdmin = make('DocumentAdmin', {
@@ -137,4 +140,4 @@ export const DriverLog = make('DriverLog', {
   validation: { at: Date, par: str() }, commentaires: [{ _id: false, at: Date, par: str(), texte: str() }],   // contrôle du bureau : qui a validé et quand, et commentaires sur le relevé
 }, [[{ employe: 1, clientId: 1 }, { unique: true, partialFilterExpression: { clientId: { $gt: '' } } }]]);
 
-export const BIZ_MODELS = { DocumentAdmin, ReleveBancaire, TmsaAction, DriverLog, Counter, Client, Fournisseur, SousTraitant, VehiculeST, Article, Mission, Location, DocumentVehicule, Panne, Piece, MouvementPiece, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Achat, PaiementFournisseur, PaiementST, Employe, Contrat, Pointage, Avance, PrimeRetenue, Bulletin };
+export const BIZ_MODELS = { JourChauffeur, DocumentAdmin, ReleveBancaire, TmsaAction, DriverLog, Counter, Client, Fournisseur, SousTraitant, VehiculeST, Article, Mission, Location, DocumentVehicule, Panne, Piece, MouvementPiece, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Achat, PaiementFournisseur, PaiementST, Employe, Contrat, Pointage, Avance, PrimeRetenue, Bulletin };

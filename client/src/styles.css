@@ -526,3 +526,8 @@ input[type=date]{background:var(--card);border:1px solid var(--line);border-radi
 .dact-txt strong{font-size:14px}
 .dact-x{background:none;border:0;padding:8px 10px;cursor:pointer;color:var(--muted,#667085);align-self:flex-start}
 @media print{.dact{display:none!important}}
+
+/* Paie chauffeurs : détail des jours */
+.dp-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:10px 6px}.dp-detail h4{margin:0 0 8px}@media (max-width:860px){.dp-detail{grid-template-columns:1fr}}
+.dp-day{display:grid;grid-template-columns:90px 110px 130px 1fr;gap:10px;align-items:center;padding:4px 0}.dp-day select,.dp-add input{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:6px 8px;font:inherit;color:var(--ink)}
+.dp-add{display:flex;gap:8px;margin-top:10px}.dp-dossier{display:grid;gap:3px;justify-items:start;padding:8px 0;border-bottom:1px solid var(--line)}

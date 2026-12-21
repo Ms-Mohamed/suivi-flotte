@@ -1,21 +1,22 @@
 import { z } from 'zod';
 import { requireRole } from '../auth.js';
-import { getSettings, Settings, Truck } from '../models.js';
+import { Settings, Truck } from '../models.js';
 import { r2 } from '../../../shared/doc.js';
 import { mountCrud } from './crud.js';
 import { wrap, plain, who, httpError, isId, today, zDate, zDateOpt, zId, zMoney, zAmount, zText, zMode } from './util.js';
 import { Employe, Contrat, Pointage, Avance, PrimeRetenue, Bulletin, Caisse, nextSeq } from './models.js';
 import { syncCaisse, checkCaisse } from './commercial.js';
 import { addDays } from '../ops.js';
+import { PAIE_DEFAUTS, paieConfig } from './paieConfig.js';
+import { deplacementsDuMois } from './salaireChauffeur.js';
 
-export const PAIE_DEFAUTS = { cnssTaux: 4.48, amoTaux: 2.26, plafondCnss: 6000, majorationHS: 25, joursMois: 26, heuresMois: 191 };
-export const paieConfig = async () => { const s = plain(await getSettings()); return { ...PAIE_DEFAUTS, ...(s.paie || {}) }; };
+export { PAIE_DEFAUTS, paieConfig };
 const monthEnd = (p) => `${p}-31`;
 const daysBetween = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 864e5);
 const PAID_ABSENCE = ['conge', 'maladie', 'ferie'];
 
 /** Calcul du bulletin d'un employé pour une période (AAAA-MM). Fonction pure sur les données fournies, testable. */
-export function calcBulletin(emp, { pointages = [], primes = [], retenues = [], avances = [], ir = 0 }, cfg = PAIE_DEFAUTS) {
+export function calcBulletin(emp, { pointages = [], primes = [], retenues = [], avances = [], ir = 0, deplacement = null }, cfg = PAIE_DEFAUTS) {
   const jours = pointages.filter((p) => p.type === 'present' || PAID_ABSENCE.includes(p.type)).length;
   const presents = pointages.filter((p) => p.type === 'present');
   const absences = pointages.filter((p) => p.type === 'absent').length;
@@ -33,10 +34,13 @@ export function calcBulletin(emp, { pointages = [], primes = [], retenues = [], 
   const brut = r2(base - retenueAbsences + montantHS + sumP);
   const cnss = emp.soumisCnss ? r2((Math.min(brut, cfg.plafondCnss) * cfg.cnssTaux) / 100) : 0;
   const amo = emp.soumisCnss ? r2((brut * cfg.amoTaux) / 100) : 0;
-  const net = r2(brut - cnss - amo - ir - sumR - sumA);
-  return { base: r2(base), joursTravailles: jours, heures, heuresSup, montantHeuresSup: montantHS, absences, retenueAbsences, primes: sumP, retenues: sumR, avances: sumA, brut, cnss, amo, ir: r2(ir), net, detail: { avancesDetail } };
+  const indemnites = r2(deplacement?.mad || 0);   // jours de déplacement : ajoutés au net, sans cotisation
+  const net = r2(brut - cnss - amo - ir - sumR - sumA + indemnites);
+  return { base: r2(base), joursTravailles: jours, heures, heuresSup, montantHeuresSup: montantHS, absences, retenueAbsences, primes: sumP, retenues: sumR, avances: sumA, indemnites, brut, cnss, amo, ir: r2(ir), net, detail: { avancesDetail, ...(deplacement ? { deplacement } : {}) } };
 }
 
+/** Ce que le bulletin garde des déplacements (nombre de jours, tarifs et taux du moment). */
+const resumeDeplacement = (d) => (d?.jours.length ? { maroc: d.maroc, etranger: d.etranger, eur: d.eur, mad: d.mad, tarifs: d.tarifs } : null);
 async function periodeVerrouillee(employe, date) {
   return !!(await Bulletin.exists({ employe, periode: date.slice(0, 7), statut: { $ne: 'brouillon' } }));
 }
@@ -138,7 +142,8 @@ export function mountRH(r) {
   const admin = requireRole();
   r.get('/rh/paie/config', admin, wrap(async (_req, res) => res.json(await paieConfig())));
   r.put('/rh/paie/config', admin, wrap(async (req, res) => {
-    const b = z.object({ cnssTaux: z.number().min(0).max(30), amoTaux: z.number().min(0).max(30), plafondCnss: z.number().min(0).max(1e6), majorationHS: z.number().min(0).max(200), joursMois: z.number().min(20).max(31), heuresMois: z.number().min(100).max(260) }).parse(req.body);
+    const b = z.object({ cnssTaux: z.number().min(0).max(30), amoTaux: z.number().min(0).max(30), plafondCnss: z.number().min(0).max(1e6), majorationHS: z.number().min(0).max(200), joursMois: z.number().min(20).max(31), heuresMois: z.number().min(100).max(260),
+      jourMarocMad: z.number().min(0).max(1e5).default(PAIE_DEFAUTS.jourMarocMad), jourEtrangerEur: z.number().min(0).max(1e4).default(PAIE_DEFAUTS.jourEtrangerEur) }).parse(req.body);
     await Settings.updateOne({ key: 'main' }, { $set: { paie: b } }); res.json(b);
   }));
   const PERIODE = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Période invalide (AAAA-MM)');
@@ -150,20 +155,21 @@ export function mountRH(r) {
     const s = (k) => r2(list.reduce((a, b) => a + b[k], 0));
     const statuts = new Set(list.map((b) => b.statut));
     res.json({ periode, items: list, statut: !list.length ? 'vide' : statuts.size === 1 ? [...statuts][0] : statuts.has('brouillon') ? 'brouillon' : 'validee',
-      totaux: { brut: s('brut'), cnss: s('cnss'), amo: s('amo'), ir: s('ir'), net: s('net'), retenues: s('retenues'), avances: s('avances'), primes: s('primes'), nb: list.length, payes: list.filter((b) => b.statut === 'payee').length } });
+      totaux: { brut: s('brut'), cnss: s('cnss'), amo: s('amo'), ir: s('ir'), net: s('net'), retenues: s('retenues'), avances: s('avances'), primes: s('primes'), indemnites: r2(list.reduce((a, b) => a + (b.indemnites || 0), 0)), nb: list.length, payes: list.filter((b) => b.statut === 'payee').length } });
   }));
 
   r.post('/rh/paie/generer', admin, wrap(async (req, res) => {
     const { periode } = z.object({ periode: PERIODE }).parse(req.body);
     const cfg = await paieConfig();
     const emps = await Employe.find({ statut: 'actif' }).lean();
+    const deplacements = await deplacementsDuMois(emps.map((e) => e._id), periode);
     let crees = 0, maj = 0, ignores = 0;
     for (const e of emps) {
       if (e.dateEmbauche && e.dateEmbauche > monthEnd(periode)) { ignores++; continue; }
       const ex = await Bulletin.findOne({ employe: e._id, periode });
       if (ex && ex.statut !== 'brouillon') { ignores++; continue; }
       const [pointages, pr, avances] = await Promise.all([Pointage.find({ employe: e._id, date: { $gte: `${periode}-01`, $lte: monthEnd(periode) } }).lean(), PrimeRetenue.find({ employe: e._id, date: { $gte: `${periode}-01`, $lte: monthEnd(periode) } }).lean(), Avance.find({ employe: e._id, statut: 'en_cours', date: { $lte: monthEnd(periode) } }).lean()]);
-      const calc = calcBulletin(e, { pointages, primes: pr.filter((p) => p.type === 'prime'), retenues: pr.filter((p) => p.type === 'retenue'), avances, ir: ex?.ir || 0 }, cfg);
+      const calc = calcBulletin(e, { pointages, primes: pr.filter((p) => p.type === 'prime'), retenues: pr.filter((p) => p.type === 'retenue'), avances, ir: ex?.ir || 0, deplacement: resumeDeplacement(deplacements.get(String(e._id))) }, cfg);
       if (ex) { ex.set(calc); await ex.save(); maj++; } else { await Bulletin.create({ employe: e._id, periode, ...calc }); crees++; }
     }
     res.json({ ok: true, crees, majs: maj, ignores });
@@ -174,7 +180,7 @@ export function mountRH(r) {
     const b = z.object({ ir: zMoney }).parse(req.body);
     const bu = await Bulletin.findById(req.params.id); if (!bu) throw httpError(404, 'Bulletin introuvable');
     if (bu.statut !== 'brouillon') throw httpError(409, 'Bulletin validé : annulez la validation pour le modifier');
-    bu.ir = b.ir; bu.net = r2(bu.brut - bu.cnss - bu.amo - bu.ir - bu.retenues - bu.avances); await bu.save(); res.json(plain(bu));
+    bu.ir = b.ir; bu.net = r2(bu.brut - bu.cnss - bu.amo - bu.ir - bu.retenues - bu.avances + (bu.indemnites || 0)); await bu.save(); res.json(plain(bu));
   }));
   r.get('/rh/paie/bulletins/:id', admin, wrap(async (req, res) => {
     if (!isId(req.params.id)) throw httpError(400, 'Identifiant invalide');

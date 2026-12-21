@@ -130,7 +130,7 @@ function IrCell({ b, onSaved }) {
 }
 
 function BulletinSheet({ bu, settings }) {
-  const e = bu.employe || {}; const c = bu.config || {};
+  const e = bu.employe || {}; const c = bu.config || {}; const dep = bu.detail?.deplacement || {};
   const gains = [['Salaire de base', bu.base], ...(bu.montantHeuresSup ? [[`Heures supplémentaires (${n2(bu.heuresSup)} h, +${c.majorationHS ?? 25} %)`, bu.montantHeuresSup]] : []), ...(bu.primes ? [['Primes', bu.primes]] : [])];
   const ret = [...(bu.retenueAbsences ? [[`Absences (${bu.absences} j)`, bu.retenueAbsences]] : []), ['CNSS', bu.cnss], ['AMO', bu.amo], ['Impôt sur le revenu (IR)', bu.ir], ...(bu.retenues ? [['Retenues diverses', bu.retenues]] : []), ...(bu.avances ? [['Remboursement avances', bu.avances]] : [])];
   return (
@@ -138,7 +138,10 @@ function BulletinSheet({ bu, settings }) {
       <div className="doc-head"><CompanyHead settings={settings} /><div className="doc-meta"><h2 style={{ fontSize: 20 }}>Bulletin de paie</h2><div className="num">{monthLong(bu.periode)}</div></div></div>
       <div className="doc-client" style={{ width: '100%' }}><b>{e.nom}</b> — Matricule {e.matricule}<br />{[e.poste, e.cin && `CIN ${e.cin}`, e.cnss && `CNSS ${e.cnss}`, e.dateEmbauche && `Embauché le ${fmtDate(e.dateEmbauche)}`].filter(Boolean).join(' · ')}<br />Jours payés : {bu.joursTravailles}{bu.heures ? ` · Heures : ${n2(bu.heures)}` : ''}</div>
       <table><thead><tr><th>Gains</th><th className="r">Montant</th></tr></thead><tbody>{gains.map(([l, v]) => <tr key={l}><td>{l}</td><td className="r">{n2(v)}</td></tr>)}<tr><td><b>Salaire brut</b></td><td className="r"><b>{n2(bu.brut)}</b></td></tr></tbody></table>
-      <table><thead><tr><th>Retenues</th><th className="r">Montant</th></tr></thead><tbody>{ret.map(([l, v]) => <tr key={l}><td>{l}</td><td className="r">{n2(v)}</td></tr>)}<tr><td><b>Total retenues</b></td><td className="r"><b>{n2(bu.brut - bu.net)}</b></td></tr></tbody></table>
+      {bu.indemnites > 0 && <table><thead><tr><th>Jours de déplacement (ajoutés au net)</th><th className="r">Montant</th></tr></thead><tbody>
+        {dep.maroc > 0 && <tr><td>{`Maroc : ${dep.maroc} j × ${n2(dep.tarifs?.jourMarocMad)} DHS`}</td><td className="r">{n2(dep.maroc * dep.tarifs.jourMarocMad)}</td></tr>}
+        {dep.etranger > 0 && <tr><td>{`Étranger : ${dep.etranger} j × ${n2(dep.tarifs?.jourEtrangerEur)} € (1 € = ${n2(dep.tarifs?.taux)} DHS)`}</td><td className="r">{n2(dep.eur * dep.tarifs.taux)}</td></tr>}</tbody></table>}
+      <table><thead><tr><th>Retenues</th><th className="r">Montant</th></tr></thead><tbody>{ret.map(([l, v]) => <tr key={l}><td>{l}</td><td className="r">{n2(v)}</td></tr>)}<tr><td><b>Total retenues</b></td><td className="r"><b>{n2(bu.brut + (bu.indemnites || 0) - bu.net)}</b></td></tr></tbody></table>
       <div className="doc-sum"><div className="doc-words">Net à payer en lettres :<br /><b>{montantEnLettres(bu.net)}</b>{bu.datePaiement && <div>Payé le {fmtDate(bu.datePaiement)}</div>}</div><div className="tot"><div className="big"><span>NET À PAYER</span><span>{n2(bu.net)} DHS</span></div></div></div>
       <div className="doc-sign"><div>L'employeur</div><div>L'employé (lu et approuvé)</div></div>
       <CompanyFoot settings={settings} />
@@ -176,18 +179,18 @@ export function Paie() {
           <section className="kpis"><Kpi label="Bulletins" value={t.nb ?? 0} sub={`${t.payes ?? 0} payé(s)`} /><Kpi label="Brut total" value={mny(t.brut)} /><Kpi label="CNSS + AMO" value={mny((t.cnss || 0) + (t.amo || 0))} /><Kpi label="IR" value={mny(t.ir)} /><Kpi label="Net à payer" value={mny(t.net)} tone="pos" /></section>
           {items.length === 0 ? <Empty title="Aucun bulletin">Cliquez sur « Générer la paie » pour calculer {monthLong(periode)}.</Empty> : (
             <div className="card table-wrap" style={{ padding: 8 }}>
-              <table className="tbl"><thead><tr><th>Employé</th><th className="r">Base</th><th className="r">H. sup.</th><th className="r">Primes</th><th className="r">Absences</th><th className="r">Brut</th><th className="r">CNSS</th><th className="r">AMO</th><th className="r">IR</th><th className="r">Retenues</th><th className="r">Avances</th><th className="r">Net</th><th>Statut</th><th /></tr></thead>
+              <table className="tbl"><thead><tr><th>Employé</th><th className="r">Base</th><th className="r">H. sup.</th><th className="r">Primes</th><th className="r">Absences</th><th className="r">Brut</th><th className="r">CNSS</th><th className="r">AMO</th><th className="r">IR</th><th className="r">Retenues</th><th className="r">Avances</th><th className="r">Déplacements</th><th className="r">Net</th><th>Statut</th><th /></tr></thead>
                 <tbody>{items.map((b) => (
                   <tr key={b._id}><td>{b.employe && <span><strong>{b.employe.nom}</strong><small className="muted" style={{ display: 'block' }}>{b.employe.matricule} · {b.joursTravailles} j</small></span>}</td>
                     <td className="r num">{mny(b.base)}</td><td className="r num">{mny(b.montantHeuresSup)}</td><td className="r num">{mny(b.primes)}</td><td className="r num">{b.retenueAbsences ? `−${mny(b.retenueAbsences)}` : '—'}</td><td className="r num"><b>{mny(b.brut)}</b></td>
-                    <td className="r num">{mny(b.cnss)}</td><td className="r num">{mny(b.amo)}</td><td className="r"><IrCell b={b} onSaved={load} /></td><td className="r num">{mny(b.retenues)}</td><td className="r num">{mny(b.avances)}</td><td className="r num"><b>{mny(b.net)}</b></td>
+                    <td className="r num">{mny(b.cnss)}</td><td className="r num">{mny(b.amo)}</td><td className="r"><IrCell b={b} onSaved={load} /></td><td className="r num">{mny(b.retenues)}</td><td className="r num">{mny(b.avances)}</td><td className="r num">{b.indemnites ? mny(b.indemnites) : '—'}</td><td className="r num"><b>{mny(b.net)}</b></td>
                     <td><Pill tone={BS[b.statut][1]}>{BS[b.statut][0]}</Pill></td>
                     <td><div className="act">
                       <button className="icon-btn" title="Bulletin" aria-label="Bulletin" onClick={() => openSlip(b)}><Printer size={16} /></button>
                       {b.statut === 'validee' && <button className="icon-btn" title="Payer" aria-label="Payer" onClick={() => setPay(b)}><Wallet size={16} /></button>}
                       {b.statut === 'payee' && <button className="icon-btn" title="Annuler le paiement" aria-label="Annuler le paiement" onClick={() => post(`/rh/paie/bulletins/${b._id}/annuler-paiement`, {}, 'Paiement annulé', 'Annuler ce paiement ?')}><Undo2 size={16} /></button>}
                     </div></td></tr>))}</tbody>
-                <tfoot><tr><td>Total</td><td /><td /><td className="r num">{mny(t.primes)}</td><td /><td className="r num">{mny(t.brut)}</td><td className="r num">{mny(t.cnss)}</td><td className="r num">{mny(t.amo)}</td><td className="r num">{mny(t.ir)}</td><td className="r num">{mny(t.retenues)}</td><td className="r num">{mny(t.avances)}</td><td className="r num">{mny(t.net)}</td><td /><td /></tr></tfoot></table>
+                <tfoot><tr><td>Total</td><td /><td /><td className="r num">{mny(t.primes)}</td><td /><td className="r num">{mny(t.brut)}</td><td className="r num">{mny(t.cnss)}</td><td className="r num">{mny(t.amo)}</td><td className="r num">{mny(t.ir)}</td><td className="r num">{mny(t.retenues)}</td><td className="r num">{mny(t.avances)}</td><td className="r num">{mny(t.indemnites)}</td><td className="r num">{mny(t.net)}</td><td /><td /></tr></tfoot></table>
             </div>
           )}
         </>
@@ -197,7 +200,7 @@ export function Paie() {
       {cfg && (
         <Modal title="Taux de paie" onClose={() => setCfg(null)}>
           <div className="form"><div className="form-grid">
-            {[['cnssTaux', 'CNSS (part salariale)', '%'], ['amoTaux', 'AMO (part salariale)', '%'], ['plafondCnss', 'Plafond CNSS mensuel', 'DHS'], ['majorationHS', 'Majoration heures sup.', '%'], ['joursMois', 'Jours ouvrés / mois', 'j'], ['heuresMois', 'Heures / mois', 'h']].map(([k, l, s]) => <label className="field" key={k}><span>{l}</span><NumInput value={cfg[k]} onChange={(v) => setCfg({ ...cfg, [k]: v })} suffix={s} /></label>)}
+            {[['cnssTaux', 'CNSS (part salariale)', '%'], ['amoTaux', 'AMO (part salariale)', '%'], ['plafondCnss', 'Plafond CNSS mensuel', 'DHS'], ['majorationHS', 'Majoration heures sup.', '%'], ['joursMois', 'Jours ouvrés / mois', 'j'], ['heuresMois', 'Heures / mois', 'h'], ['jourMarocMad', 'Chauffeur : jour au Maroc', 'DHS'], ['jourEtrangerEur', 'Chauffeur : jour à l’étranger', '€']].map(([k, l, s]) => <label className="field" key={k}><span>{l}</span><NumInput value={cfg[k]} onChange={(v) => setCfg({ ...cfg, [k]: v })} suffix={s} /></label>)}
           </div><p className="muted small" style={{ margin: 0 }}>Valeurs par défaut indicatives (CNSS 4,48 % plafonnée à 6 000 DHS, AMO 2,26 %). Vérifiez les taux en vigueur avec votre comptable.</p>
             <div className="modal-foot"><button className="btn" onClick={() => setCfg(null)}>Annuler</button><button className="btn primary" onClick={saveCfg}>Enregistrer</button></div></div>
         </Modal>
