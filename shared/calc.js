@@ -90,3 +90,6 @@ export const localDate = (d = new Date()) => {
 /** Heure courante HH:MM dans le même fuseau que localDate. */
 export const localTime = (d = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: FUSEAU, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
 export const currentMonth = () => localDate().slice(0, 7);
+
+/** Un camion a un résultat à montrer dès qu'il a une fiche du mois ou un chiffre daté (voyage, plein, dépense…), même sans fiche. */
+export const aUnResultat = ({ saisi, calc }) => !!(saisi || calc?.A || calc?.B || calc?.km || calc?.nbOps);

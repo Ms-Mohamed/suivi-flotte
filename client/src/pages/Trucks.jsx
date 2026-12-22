@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Pencil, Archive, ArchiveRestore, Trash2, User, FileText, History, Truck as TruckIcon, Wrench } from 'lucide-react';
 import { api } from '../api.js';
-import { PLAN, CODES_ANNUELS, currentMonth } from '../../../shared/calc.js';
+import { PLAN, CODES_ANNUELS, aUnResultat, currentMonth } from '../../../shared/calc.js';
 import { useApp } from '../App.jsx';
 import { Modal, MonthPicker, NumInput, Plate, Empty, Spinner, useToast } from '../components.jsx';
 import { dhs, n2, tone, monthLong, mny, CUR_LABEL } from '../format.js';
@@ -58,7 +58,7 @@ export default function Trucks() {
                 {(t.type && t.type !== 'camion') || t.capaciteTonnes ? <p className="muted small" style={{ margin: '0 0 6px' }}>{{ tracteur: 'Tracteur', remorque: 'Remorque', autre: 'Autre', camion: 'Camion' }[t.type || 'camion']}{t.capaciteTonnes ? ` · ${t.capaciteTonnes} t` : ''}{t.nbPlaces ? ` · ${t.nbPlaces} places` : ''}</p> : null}
                 <div className="tc-result">
                   <span>Résultat net · {monthLong(month)}</span>
-                  {!dash ? <b>…</b> : r?.saisi ? <><b className={tone(r.calc.net)}>{dhs(r.calc.net)}</b><span className={`pill ${r.calc.net < 0 ? 'neg' : 'pos'}`}>{n2(r.calc.marge)} %</span></> : <b className="muted">Non saisi</b>}
+                  {!dash ? <b>…</b> : r && aUnResultat(r) ? <><b className={tone(r.calc.net)}>{dhs(r.calc.net)}</b><span className={`pill ${r.calc.net < 0 ? 'neg' : 'pos'}`}>{n2(r.calc.marge)} %</span>{!r.saisi && <span className="pill warn">fiche du mois non saisie</span>}</> : <b className="muted">Non saisi</b>}
                 </div>
                 <div className="tc-actions">
                   <Link className="btn sm primary" to={`/camion/${t._id}/${month}`}><FileText size={15} />{r?.saisi ? 'Ouvrir' : 'Saisir'}</Link>

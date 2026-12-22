@@ -1,3 +1,4 @@
+import { aUnResultat } from '../../shared/calc.js';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
@@ -61,7 +62,7 @@ test('mois avec opérations mais sans fiche : visible au tableau de bord et au r
   await request(app).post('/api/operations').set(A).send(lot({ truck: t2, date: '2026-06-10', km: 0, lignes: [{ code: '71210000', montant: 2000 }] }));
   const d = (await request(app).get('/api/reports/dashboard?month=2026-06').set(A)).body;
   const row = d.trucks.find((x) => x.truck._id === t2);
-  assert.equal(row.saisi, false); assert.equal(row.calc.A, 2000); assert.equal(d.totals.A, 2000);
+  assert.equal(row.saisi, false); assert.equal(row.calc.A, 2000); assert.equal(aUnResultat(row), true); assert.equal(d.totals.A, 2000);
   const y = (await request(app).get('/api/reports/annual?year=2026').set(A)).body;
   assert.equal(y.rows.find((x) => x.truck._id === t2).cells[5].A, 2000);
 });

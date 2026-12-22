@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calcEntry, PLAN, prevMonth, addMonths } from '../../shared/calc.js';
+import { aUnResultat, calcEntry, PLAN, prevMonth, addMonths } from '../../shared/calc.js';
 
 // Cas chiffré à la main, selon le document Word.
 const entry = {
@@ -53,3 +53,12 @@ test('impôt manuel prioritaire ; entrée vide = tout à 0 ; décimales à virgu
   assert.equal(calcEntry({ km: '1000', tarifKm: '9,5' }).lignes['71210000'], 9500);
 });
 test('arithmétique des mois', () => { assert.equal(prevMonth('2026-01'), '2025-12'); assert.equal(addMonths('2026-11', 3), '2027-02'); });
+
+test('a truck shows its result as soon as it has any figure, even without a month sheet', () => {
+  const avec = (entry, saisi = false) => aUnResultat({ saisi, calc: calcEntry(entry, {}) });
+  assert.equal(avec({}), false);
+  assert.equal(avec({}, true), true, 'a saved sheet, even at zero');
+  assert.equal(avec({ ops: { totals: { 61221000: 3673.84 }, km: 0, n: 1 } }), true, 'fuel only');
+  assert.equal(avec({ ops: { totals: { 71210000: 63200 }, km: 0, n: 1 } }), true, 'revenue only');
+  assert.equal(avec({ ops: { totals: { 61222000: 1000 }, km: 0, n: 0 } }), true, 'expense outside the journal');
+});

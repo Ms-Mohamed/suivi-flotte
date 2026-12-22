@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Download, AlertTriangle, Truck as TruckIcon } from 'lucide-react';
 import { ResponsiveContainer, ComposedChart, Area, Line, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid, PieChart, Pie } from 'recharts';
 import { api, download } from '../api.js';
-import { PLAN, currentMonth, prevMonth } from '../../../shared/calc.js';
+import { PLAN, aUnResultat, currentMonth, prevMonth } from '../../../shared/calc.js';
 import { Kpi, Delta, MonthPicker, Plate, Empty, Spinner, useToast } from '../components.jsx';
 import { dhs, n0, n2, monthLong, monthShort, compact, tone, mny, CUR_LABEL, mny0 } from '../format.js';
 
@@ -21,24 +21,25 @@ export default function Dashboard() {
     let live = true; setD(null);
     api(`/reports/dashboard?month=${month}`).then((r) => {
       if (!live) return;
-      if (auto && month === currentMonth() && r.nbSaisis === 0) { setAuto(false); setMonth(prevMonth(month)); return; }
+      if (auto && month === currentMonth() && !r.trucks.some(aUnResultat)) { setAuto(false); setMonth(prevMonth(month)); return; }
       setAuto(false); setD(r);
     }).catch((e) => toast(e.message, 'err'));
     return () => { live = false; };
   }, [month]); // eslint-disable-line
 
-  const rows = useMemo(() => (d ? [...d.trucks].sort((a, b) => (b.saisi - a.saisi) || b.calc.net - a.calc.net) : []), [d]);
+  const rows = useMemo(() => (d ? [...d.trucks].sort((a, b) => (aUnResultat(b) - aUnResultat(a)) || b.calc.net - a.calc.net) : []), [d]);
   const maxAbs = useMemo(() => Math.max(1, ...rows.map((r) => Math.abs(r.calc.net))), [rows]);
 
   if (!d) return <div className="page"><PageHead month={month} setMonth={setMonth} /><div className="center"><Spinner /></div></div>;
   const t = d.totals, p = d.previousTotals;
   const marge = t.A ? (t.net / t.A) * 100 : 0, pMarge = p.A ? (p.net / p.A) * 100 : 0;
-  const missing = d.trucks.filter((x) => !x.saisi);
-  const losers = d.trucks.filter((x) => x.saisi && x.calc.net < 0);
+  const missing = d.trucks.filter((x) => !aUnResultat(x));
+  const losers = d.trucks.filter((x) => aUnResultat(x) && x.calc.net < 0);
   const structure = ['variables', 'fixes', 'amortissements'].map((k) => ({ key: k, name: GROUPS[k].name, value: t[k], color: GROUPS[k].color })).filter((x) => x.value > 0);
   const topCharges = PLAN.charges.flatMap((g) => g.comptes).map((c) => ({ label: c.label, v: d.parCompte[c.code] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 5);
   const trend = d.trend.map((x) => ({ ...x, label: monthShort(x.month) }));
-  const hasData = d.nbSaisis > 0;
+  const nbAvecResultat = d.nbCamions - missing.length;
+  const hasData = nbAvecResultat > 0;
 
   return (
     <div className="page">
@@ -93,15 +94,15 @@ export default function Dashboard() {
           )}
 
           <section className="card">
-            <div className="card-head"><h3>Situation par camion — {monthLong(month)}</h3><span className="muted">{d.nbSaisis}/{d.nbCamions} saisis</span></div>
+            <div className="card-head"><h3>Situation par camion — {monthLong(month)}</h3><span className="muted">{nbAvecResultat}/{d.nbCamions} saisis</span></div>
             <div className="table-wrap">
               <table className="tbl">
                 <thead><tr><th>Camion</th><th className="r">Km</th><th className="r">Produits</th><th className="r">Charges</th><th className="r">Résultat brut</th><th style={{ minWidth: 190 }}>Résultat net</th><th className="r">Marge</th><th className="r">Coût/km</th></tr></thead>
                 <tbody>
                   {rows.map(({ truck, calc, saisi }) => (
                     <tr key={truck._id} className="click" tabIndex={0} onClick={() => nav(`/camion/${truck._id}/${month}`)} onKeyDown={(e) => e.key === 'Enter' && nav(`/camion/${truck._id}/${month}`)}>
-                      <td><Plate>{truck.immatriculation}</Plate><div className="sub">{[truck.marque, truck.modele].filter(Boolean).join(' ')}{truck.chauffeur ? ` · ${truck.chauffeur}` : ''}</div></td>
-                      {saisi ? (<>
+                      <td><Plate>{truck.immatriculation}</Plate><div className="sub">{[truck.marque, truck.modele].filter(Boolean).join(' ')}{truck.chauffeur ? ` · ${truck.chauffeur}` : ''}</div>{!saisi && aUnResultat({ saisi, calc }) && <span className="pill warn">fiche du mois non saisie</span>}</td>
+                      {aUnResultat({ saisi, calc }) ? (<>
                         <td className="r">{n0(calc.km)}</td><td className="r">{mny0(calc.A)}</td><td className="r">{mny0(calc.B)}</td>
                         <td className={`r ${tone(calc.brut)}`}>{mny0(calc.brut)}</td>
                         <td><div className="netbar"><div className="track"><i className={calc.net < 0 ? 'neg' : 'pos'} style={{ width: `${(Math.abs(calc.net) / maxAbs) * 100}%` }} /></div><b className={tone(calc.net)}>{mny0(calc.net)}</b></div></td>
