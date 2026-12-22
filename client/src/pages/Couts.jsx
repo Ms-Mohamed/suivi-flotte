@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Upload, CheckCircle2 } from 'lucide-react';
 import { upload } from '../api.js';
+import { tr } from '../i18n/index.js';
 import { useApp } from '../App.jsx';
 import { Empty, Kpi, Spinner, useToast } from '../components.jsx';
 import { Pill } from '../crud.jsx';
@@ -145,7 +146,7 @@ export function FuelInvoices() {
       {items.map(({ file, preview, error }) => (
         <section key={file.name} style={{ marginTop: 16 }}>
           <h2 style={{ fontSize: 16 }}>{preview ? `${preview.fournisseurNom} — ` : ''}{file.name}</h2>
-          {error && <p className="small" style={{ color: 'var(--neg, #b00020)' }}>{error}</p>}
+          {error && <p className="small" style={{ color: 'var(--neg, #b00020)' }}>{tr(error)}</p>}
           {preview && <FilePreview preview={preview} />}
         </section>
       ))}
@@ -171,7 +172,7 @@ function FilePreview({ preview }) {
             <thead><tr><th>#</th><th>Date</th><th>{L('Plate', 'Immatriculation')}</th><th>{L('Product', 'Produit')}</th><th>{L('Type', 'Type')}</th><th className="r">{L('Litres', 'Litres')}</th><th className="r">{L('Amount (MAD)', 'Montant (MAD)')}</th><th>Dossier</th><th>{L('Status', 'État')}</th></tr></thead>
             <tbody>{preview.rows.map((r, i) => (
               <tr key={i}><td>{r.ligne}</td><td>{fmtDate(r.date)}</td><td>{r.immatriculation}</td><td>{r.produit}</td><td>{FUEL_CAT[r.categorie]}</td><td className="r num">{r.litres ? n2(r.litres) : ''}</td><td className="r num">{mny(r.montant)}</td><td>{dossierCell(r)}</td>
-                <td>{r.ok && r.fusion ? <Pill tone="info" title={r.info}>{L('Completes driver fill-up', 'Complète le plein du chauffeur')}</Pill> : r.ok ? <Pill tone="pos">OK</Pill> : <Pill tone={r.doublon ? '' : 'neg'}>{r.erreur}</Pill>}</td></tr>
+                <td>{r.ok && r.fusion ? <Pill tone="info" title={tr(r.info)}>{L('Completes driver fill-up', 'Complète le plein du chauffeur')}</Pill> : r.ok ? <Pill tone="pos">OK</Pill> : <Pill tone={r.doublon ? '' : 'neg'}>{tr(r.erreur)}</Pill>}</td></tr>
             ))}</tbody>
           </table>
         </div>
