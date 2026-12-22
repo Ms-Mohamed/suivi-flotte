@@ -5,7 +5,7 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGri
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
 import { Kpi, Delta, Plate, Spinner, Empty, useToast } from '../components.jsx';
-import { dhs, n0, compact, tone, CUR_LABEL, mny0, monthLong, monthShort } from '../format.js';
+import { L, dhs, n0, compact, tone, CUR_LABEL, mny0, monthLong, monthShort } from '../format.js';
 import { SubTabs } from './shared.jsx';
 import { LOCALE } from '../i18n/lang.js';
 import OperationForm, { todayStr } from './OperationForm.jsx';
@@ -47,7 +47,7 @@ export default function Weeks() {
       <div className="page-head">
         <div><h1>{mois ? 'Mois' : 'Semaines'}</h1><p className="muted">{mois ? 'Recettes et dépenses des voyages, mois par mois.' : 'Recettes et dépenses des voyages, semaine par semaine (du lundi au dimanche).'}</p></div>
         <div className="head-actions">
-          <SubTabs value={unit} onChange={(u) => { setUnit(u); setDate(todayStr()); }} items={[['semaine', 'Semaine'], ['mois', 'Mois']]} />
+          <SubTabs value={unit} onChange={(u) => { setUnit(u); setDate(todayStr()); }} items={[['semaine', L('Week', 'Semaine')], ['mois', L('Month', 'Mois')]]} />
           <div className="monthpicker week-nav">
             <button className="icon-btn" onClick={() => step(-1)} aria-label={mois ? 'Mois précédent' : 'Semaine précédente'}><ChevronLeft size={18} /></button>
             <strong>{d ? `${mois ? monthLong(d.semaine.mois) : `Semaine ${d.semaine.semaine} · ${short(d.semaine.debut)} – ${short(d.semaine.fin)}`}${d.semaine.debut <= todayStr() && todayStr() <= d.semaine.fin ? ' (en cours)' : ''}` : '…'}</strong>
@@ -102,7 +102,7 @@ export default function Weeks() {
             </section>
           </div>
           <section className="card">
-            <div className="card-head"><h3>{fx ? 'Résultat avant impôt' : 'Solde des voyages'} par camion et par {mois ? 'mois' : 'semaine'} ({CUR_LABEL})</h3></div>
+            <div className="card-head"><h3>{`${fx ? 'Résultat avant impôt' : 'Solde des voyages'} par camion et par ${mois ? 'mois' : 'semaine'}`} ({CUR_LABEL})</h3></div>
             <div className="table-wrap">
               <table className="tbl heat">
                 <thead><tr><th>Camion</th>{d.flotte.map((w) => <th key={w.debut} className="r" title={mois ? monthLong(w.mois) : `Semaine ${w.semaine}`}>{periodLabel(w)}</th>)}</tr></thead>

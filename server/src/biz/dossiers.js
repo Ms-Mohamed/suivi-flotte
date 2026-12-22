@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireRole } from '../auth.js';
 import { Operation } from '../models.js';
 import { CODE_GAZOLE } from '../../../shared/calc.js';
-import { r2 } from '../../../shared/doc.js';
+import { r2, revenuDossier } from '../../../shared/doc.js';
 import { wrap, httpError, isId, zId } from './util.js';
 import { Mission } from './models.js';
 import { validDate, isoWeek } from '../ops.js';
@@ -195,7 +195,7 @@ export function mountDossiers(r) {
     for (const m of docs) {
       const [key, label] = keyOf(m);
       const cur = map.get(key) || { key, label, n: 0, ca: 0, couts: 0, ...(group === 'dossier' ? { dossierId: String(m._id) } : {}) };
-      cur.n += 1; cur.ca = r2(cur.ca + (m.totalHT || 0)); cur.couts = r2(cur.couts + (m.coutTotal || 0));
+      cur.n += 1; cur.ca = r2(cur.ca + revenuDossier(m)); cur.couts = r2(cur.couts + (m.coutTotal || 0));
       map.set(key, cur);
     }
     const items = [...map.values()].map((x) => ({ ...x, marge: r2(x.ca - x.couts), margePct: x.ca ? r2(((x.ca - x.couts) / x.ca) * 100) : 0 }))

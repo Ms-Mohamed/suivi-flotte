@@ -6,8 +6,9 @@ import request from 'supertest';
 import { boot, close } from './helpers.js';
 import { headerFromTrips, missionCost } from '../src/biz/commercial.js';
 import { Operation, Truck } from '../src/models.js';
+import { localDate } from '../../shared/calc.js';
 
-const today = new Date().toISOString().slice(0, 10);
+const today = localDate();
 let app, A, t1, t2, cl, emp;
 const H = (t) => ({ Authorization: `Bearer ${t}` });
 const ok = (r, s = 200) => { assert.equal(r.status, s, JSON.stringify(r.body)); return r.body; };
@@ -72,15 +73,14 @@ test('header fields sent by the client are overridden by the trips', async () =>
   assert.equal(m.truck?._id || m.truck, t1);
 });
 
-test('finished dossier: revenue on the trip truck with truck km, driver expenses as route costs on each trip truck', async () => {
+test('finished dossier: revenue on the trip truck with truck km; driver expenses stay on the dossier, never on the truck', async () => {
   const m = ok(await post('missions', { client: cl, dateMission: today, statut: 'terminee', mode: 'forfait', prixForfait: 5000,
     trajets: [trip({ depensesChauffeur: 300 }), trip({ depart: 'Casablanca', arrivee: 'Agadir', kmCamion: 500, kmClient: 480, truck: t2, depensesChauffeur: 120 })] }), 201);
   const ops = await Operation.find({ 'meta.missionId': String(m._id) }).lean();
   const vente = ops.find((o) => o.code === VENTES);
   assert.equal(String(vente.truck), t1);
   assert.equal(vente.km, 850);
-  const route = ops.filter((o) => o.code === FRAIS_ROUTE).map((o) => [String(o.truck), o.montant]).sort();
-  assert.deepEqual(route, [[t1, 300], [t2, 120]].sort());
+  assert.equal(ops.some((o) => o.code === FRAIS_ROUTE), false);
   assert.equal(m.coutTotal, 420);
 });
 

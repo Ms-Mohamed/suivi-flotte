@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FileText, Receipt, Play, CheckCircle2, Printer, ArrowRightCircle, Wallet, Ban, FilePlus2, Send, Plus, Trash2, FolderOpen } from 'lucide-react';
+import { FileText, Receipt, Play, CheckCircle2, Printer, ArrowRightCircle, Wallet, Ban, FilePlus2, Send, Plus, Trash2, FolderOpen, Link2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { PLAN } from '../../../shared/calc.js';
 import { calcMission } from '../../../shared/doc.js';
@@ -8,11 +8,12 @@ import { useApp } from '../App.jsx';
 import { Modal, NumInput, Spinner, useToast } from '../components.jsx';
 import { CrudPage, Pill, RefSelect, REFS, Tabs, idOf, initialFrom, payloadFrom } from '../crud.jsx';
 import { DocFormModal, DocSheet, BLSheet, PrintPortal } from '../docs.jsx';
-import { n2, fmtDate, todayStr, addDaysStr, mny, CUR_LABEL, eurToMad } from '../format.js';
+import { L, n2, fmtDate, todayStr, addDaysStr, mny, CUR_LABEL, eurToMad } from '../format.js';
 import { MODE_OPTS, MODE_LABEL, PayModal, ReglPill, ReportPage, SimpleLines, neg } from './common.jsx';
 import FactureSheet from '../FactureSheet.jsx';
 import { PRIX_KM_CLIENT_EUR } from '../../../shared/salaire.js';
 import { lignesModele } from '../../../shared/facture.js';
+import { ChoixDossiers, LierDossiers, sansDossier } from './FactureDossiers.jsx';
 import { TripsEditor, FraisEditor, tripsFromRow, EMPTY_TRIP } from './DossierParts.jsx';
 
 const VAR_COMPTES = PLAN.charges.find((g) => g.key === 'variables').comptes;
@@ -128,7 +129,7 @@ export function Missions() {
           { label: 'Trajet', render: (r) => <span>{r.villeCharge}{r.villeDecharge ? ` → ${r.villeDecharge}` : ''}<small className="muted" style={{ display: 'block' }}>{r.marchandise}{r.numeroBL ? ` · BL ${r.numeroBL}` : ''}</small></span> },
           { label: 'Tonnage', align: 'r', render: (r) => (r.tonnage ? `${n2(r.tonnage)} t` : '—') },
           { label: 'Véhicule', render: (r) => (r.type === 'soustraite' ? <span>{r.sousTraitant?.nom}<small className="muted" style={{ display: 'block' }}>Sous-traité{r.vehiculeST ? ` · ${r.vehiculeST.immatriculation}` : ''}</small></span> : <span>{r.truck?.immatriculation || '—'}<small className="muted" style={{ display: 'block' }}>{r.chauffeur?.nom}</small></span>) },
-          { label: 'Total HT', align: 'r', render: (r) => mny(r.totalHT) },
+          { label: 'Total HT', align: 'r', render: (r) => mny(r.revenu ?? r.totalHT) },
           { label: 'Statut', render: (r) => <span><MStatut v={r.statut} />{r.facture && <small className="muted" style={{ display: 'block' }}>Facture {r.facture.numero || '(brouillon)'}</small>}</span> }]}
         rowActions={(r, { reload }) => <>
           <Link className="icon-btn" title="Ouvrir le dossier" aria-label="Ouvrir le dossier" to={`/dossier/${r._id}`}><FolderOpen size={16} /></Link>
@@ -150,8 +151,8 @@ export function ReleveMissions() {
     kpis={(d) => [{ label: 'Missions', value: d.total ?? 0 }, { label: 'Tonnage', value: `${n2(d.kpis?.tonnage)} t` }, { label: 'Total HT', value: mny(d.kpis?.totalHT) }, { label: 'Total TTC', value: mny(d.kpis?.totalTTC) }]}
     columns={[{ label: 'Date', render: (r) => fmtDate(r.dateMission) }, { label: 'Réf.', render: (r) => r.ref }, { label: 'Client', render: (r) => r.client?.nom }, { label: 'BL', render: (r) => r.numeroBL || '—' },
       { label: 'Trajet', render: (r) => `${r.villeCharge || ''} → ${r.villeDecharge || ''}` }, { label: 'Marchandise', render: (r) => r.marchandise || '—' }, { label: 'Tonnage', align: 'r', render: (r) => n2(r.tonnage) },
-      { label: 'Total HT', align: 'r', render: (r) => mny(r.totalHT) }, { label: 'Statut', render: (r) => <MStatut v={r.statut} />, print: (r) => MISSION_ST[r.statut]?.[0] }]}
-    totalRow={(d) => ['Total', '', '', '', '', '', n2(d.items.reduce((s, r) => s + r.tonnage, 0)), mny(d.items.reduce((s, r) => s + r.totalHT, 0)), '']} />;
+      { label: 'Total HT', align: 'r', render: (r) => mny(r.revenu ?? r.totalHT) }, { label: 'Statut', render: (r) => <MStatut v={r.statut} />, print: (r) => MISSION_ST[r.statut]?.[0] }]}
+    totalRow={(d) => ['Total', '', '', '', '', '', n2(d.items.reduce((s, r) => s + r.tonnage, 0)), mny(d.items.reduce((s, r) => s + (r.revenu ?? r.totalHT), 0)), '']} />;
 }
 
 /* ============ Devis ============ */
@@ -229,7 +230,7 @@ export function FactureDepuisMissions({ onClose, onDone }) {
         {client && (data.m.length + data.l.length === 0 ? <p className="muted">Aucune mission terminée ni location terminée à facturer pour ce client.</p> : <div className="pick-list">{data.m.map((x) => <Row key={x._id} x={x} kind="m" />)}{data.l.map((x) => <Row key={x._id} x={x} kind="l" />)}</div>)}
         <label className="check"><input type="checkbox" checked={regrouper} onChange={(e) => setRegrouper(e.target.checked)} />Regrouper en une seule ligne « Prestations de transport »</label>
         <div className="op-total"><span>Total HT sélectionné</span><b>{mny(total)}</b></div>
-        <div className="modal-foot"><button className="btn" onClick={onClose}>Annuler</button><button className="btn primary" disabled={busy || !total} onClick={go}>Créer le brouillon</button></div>
+        <div className="modal-foot"><button className="btn" onClick={onClose}>Annuler</button><button className="btn primary" disabled={busy || !(ids(data.m).length + ids(data.l).length)} onClick={go}>Créer le brouillon</button></div>
       </div>
     </Modal>
   );
@@ -247,7 +248,7 @@ function AvoirForm({ facture, onClose, onSave }) {
 
 export function Factures() {
   const { settings } = useApp(); const toast = useToast();
-  const [view, setView] = useState(null); const [pay, setPay] = useState(null); const [avoir, setAvoir] = useState(null); const [dep, setDep] = useState(null);
+  const [view, setView] = useState(null); const [pay, setPay] = useState(null); const [avoir, setAvoir] = useState(null); const [dep, setDep] = useState(null); const [lien, setLien] = useState(null);
   const act = async (url, msg, reload, ask) => { if (ask && !window.confirm(ask)) return; try { await api(url, { method: 'POST' }); toast(msg); reload(); } catch (e) { toast(e.message, 'err'); } };
   return (
     <>
@@ -263,14 +264,17 @@ export function Factures() {
         rowActions={(r, { reload }) => <>
           {r.statut === 'brouillon' && <button className="icon-btn" title="Émettre (numéro définitif)" aria-label="Émettre" onClick={() => act(`/factures/${r._id}/emettre`, 'Facture émise', reload, 'Émettre cette facture ? Elle recevra son numéro définitif et ne sera plus modifiable.')}><Send size={16} /></button>}
           {r.statut === 'emise' && r.reste > 0.005 && <button className="icon-btn" title="Enregistrer un règlement" aria-label="Enregistrer un règlement" onClick={() => setPay({ r, reload })}><Wallet size={16} /></button>}
+          {sansDossier(r) && <button className="btn sm" translate="no" title={L('Not linked to a dossier: its amount is not in the revenue', 'Sans dossier : son montant n\'est pas dans le revenu')} onClick={() => setLien({ r, reload })}><Link2 size={15} />{L('Link to a dossier', 'Rattacher à un dossier')}</button>}
           {r.statut === 'emise' && <button className="icon-btn" title="Créer un avoir" aria-label="Créer un avoir" onClick={() => setAvoir({ r, reload })}><FileText size={16} /></button>}
           {r.statut === 'emise' && !(r.paye > 0) && <button className="icon-btn danger" title="Annuler la facture" aria-label="Annuler la facture" onClick={() => act(`/factures/${r._id}/annuler`, 'Facture annulée', reload, `Annuler la facture ${r.numero} ? Les missions seront libérées.`)}><Ban size={16} /></button>}
         </>}
         renderForm={({ row, onClose, onSave }) => <DocFormModal title={row ? 'Modifier le brouillon' : 'Nouvelle facture'} onClose={onClose} onSubmit={(b) => onSave(b, true)}
           initial={row ? { ...row, client: idOf(row.client), taux: row.taux > 1 ? row.taux : settings?.tauxEurMad || 10.8 } : { client: '', date: todayStr(), echeance: '', modePaiement: '', prestation: '', observation: '', devise: 'EUR', taux: settings?.tauxEurMad || 10.8, lignes: lignesModele(settings?.tauxEurMad || 10.8), fraisSupp: [], remisePct: 0, missions: [], locations: [] }} defaultTva={row?.lignes?.[0]?.tva ?? 0}
           headFields={[{ key: 'client', label: 'Client', type: 'ref', ref: 'clients', required: true }, { key: 'date', label: 'Date', type: 'date', required: true }, { key: 'echeance', label: 'Échéance', type: 'date', hint: 'Vide = date + délai du client' },
-            { key: 'modePaiement', label: 'Mode de paiement', type: 'select', allowEmpty: true, options: MODE_OPTS }, { key: 'devise', label: 'Devise', type: 'select', options: [['EUR', 'EUR'], ['MAD', 'DHS']] }, { key: 'prestation', label: 'Référence', span: 2 }, { key: 'observation', label: 'Observation', type: 'textarea' }]} />}
+            { key: 'modePaiement', label: 'Mode de paiement', type: 'select', allowEmpty: true, options: MODE_OPTS }, { key: 'devise', label: 'Devise', type: 'select', options: [['EUR', 'EUR'], ['MAD', 'DHS']] }, { key: 'prestation', label: 'Référence', span: 2 }, { key: 'observation', label: 'Observation', type: 'textarea' }]}
+          extra={(f, set) => <ChoixDossiers client={idOf(f.client)} factureId={row?._id} value={(f.missions || []).map(idOf)} onChange={(v) => set('missions', v)} />} />}
         emptyTitle="Aucune facture" emptyText="Créez une facture à la main ou depuis des missions terminées." />
+      {lien && <LierDossiers facture={lien.r} onClose={() => setLien(null)} onDone={lien.reload} />}
       {dep && <FactureDepuisMissions onClose={() => setDep(null)} onDone={dep.reload} />}
       {view && <PrintPortal onClose={() => setView(null)} title={`Facture ${view.numero || ''}`}><FactureSheet doc={view} tiers={{ ...view.clientSnap, ...view.client }} settings={settings} /></PrintPortal>}
       {pay && <PayModal title={`Règlement — ${pay.r.numero}`} endpoint="/paiements" body={{ facture: pay.r._id }} reste={pay.r.reste} info={`Reste à payer : ${mny(pay.r.reste)} ${CUR_LABEL}`} onClose={() => setPay(null)} onDone={pay.reload} />}
@@ -321,7 +325,7 @@ export function ReleveReglements() {
 export function Caisse() {
   return <CrudPage title="Caisse" subtitle="Mouvements d'espèces — les règlements en espèces, dépenses et paies y sont ajoutés automatiquement" endpoint="/caisse" addLabel="Nouveau mouvement" dateFilter defaults={{ date: todayStr(), sens: 'sortie' }}
     rowLock={(r) => r.source !== 'manuel'} noDelete={false}
-    filters={[{ key: 'sens', label: 'Sens', options: [['entree', 'Entrées'], ['sortie', 'Sorties']] }, { key: 'source', label: 'Origine', options: [['manuel', 'Manuel'], ['paiement_client', 'Règlement client'], ['paiement_fournisseur', 'Règlement fournisseur'], ['paiement_st', 'Sous-traitant'], ['depense', 'Dépense'], ['entretien', 'Maintenance'], ['paie', 'Paie']] }]}
+    filters={[{ key: 'sens', label: 'Sens', options: [['entree', 'Entrées'], ['sortie', 'Sorties']] }, { key: 'source', label: 'Origine', options: [['manuel', 'Manuel'], ['paiement_client', 'Règlement client'], ['paiement_fournisseur', 'Règlement fournisseur'], ['paiement_st', 'Sous-traitant'], ['depense', 'Dépense'], ['entretien', 'Maintenance'], ['paie', 'Paie'], ['avance', 'Avance'], ['deplacement', 'Avance de déplacement']] }]}
     kpis={(d) => [{ label: 'Entrées (période)', value: mny(d.kpis?.entrees), tone: 'pos' }, { label: 'Sorties (période)', value: mny(d.kpis?.sorties), tone: 'neg' }, { label: 'Solde de caisse', value: mny(d.kpis?.solde), tone: neg(d.kpis?.solde), sub: 'tous mouvements confondus' }]}
     fields={[{ key: 'date', label: 'Date', type: 'date', required: true }, { key: 'sens', label: 'Sens', type: 'select', options: [['entree', 'Entrée'], ['sortie', 'Sortie']] }, { key: 'libelle', label: 'Libellé', required: true, span: 2 }, { key: 'categorie', label: 'Catégorie' }, { key: 'montant', label: 'Montant', type: 'money', required: true }, { key: 'observation', label: 'Observation', type: 'textarea' }]}
     columns={[{ label: 'Date', render: (r) => fmtDate(r.date) }, { label: 'Libellé', render: (r) => r.libelle }, { label: 'Catégorie', render: (r) => r.categorie || '—' }, { label: 'Origine', render: (r) => <Pill tone={r.source === 'manuel' ? '' : 'info'}>{r.source === 'manuel' ? 'Manuel' : 'Automatique'}</Pill> },
@@ -353,8 +357,8 @@ export function Rentabilite() {
       { label: 'Charges', align: 'r', render: (r) => mny(r.charges) }, { label: 'Résultat', align: 'r', render: (r) => <span className={neg(r.net)}>{mny(r.net)}</span> }, { label: 'Taux', align: 'r', render: (r) => `${n2(r.taux)} %` }],
   };
   const key = { mission: 'parMission', client: 'parClient', vehicule: 'parVehicule' }[tab];
-  return <ReportPage title="Rentabilité" subtitle="Marge réelle par mission, par client et par véhicule (missions terminées)" endpoint="/rentabilite" dateFrom columns={cols[tab]} rows={(d) => d[key] || []}
+  return <ReportPage title="Rentabilité" subtitle="Toutes les recettes moins tous les coûts de la période, puis la marge par mission, par client et par véhicule" endpoint="/rentabilite" dateFrom columns={cols[tab]} rows={(d) => d[key] || []}
     tabs={<Tabs value={tab} onChange={setTab} items={[['mission', 'Par mission'], ['client', 'Par client'], ['vehicule', 'Par véhicule']]} />}
-    kpis={(d) => [{ label: 'Revenu (missions terminées)', value: mny(d.kpis?.revenu) }, { label: 'Coûts missions', value: mny(d.kpis?.coutMissions), sub: 'sous-traitance + charges' }, { label: 'Gasoil + maintenance', value: mny((d.kpis?.gasoil || 0) + (d.kpis?.maintenance || 0)) },
+    kpis={(d) => [{ label: 'Revenu (missions terminées)', value: mny(d.kpis?.revenu) }, { label: 'Autres recettes des camions', value: mny(d.kpis?.autresRecettes), sub: 'hors dossiers' }, { label: 'Tous les coûts', value: mny(d.kpis?.coutsTotal), sub: 'même total que Administration › Tous les coûts' },
       { label: 'Résultat', value: mny(d.kpis?.profit), tone: neg(d.kpis?.profit), sub: `${n2(d.kpis?.taux)} % du revenu` }, { label: 'Missions en perte', value: d.kpis?.perte ?? 0, tone: d.kpis?.perte ? 'neg' : '' }]} />;
 }

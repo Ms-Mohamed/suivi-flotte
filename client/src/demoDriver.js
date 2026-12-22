@@ -1,5 +1,6 @@
 // Mode démo (hébergement statique) : données d'exemple pour le suivi des chauffeurs du bureau (aucun serveur, rien de réel).
-const today = () => new Date().toISOString().slice(0, 10);
+import { localDate } from '../../shared/calc.js';
+const today = () => localDate();
 const LOGS = () => {
   const date = today(); const emp = { _id: 'demo-emp', nom: 'Karim Driver', matricule: 'C01' }; const truck = { _id: 'demo-truck', immatriculation: '5028-D-40' }; const mission = { _id: 'demo-m1', ref: 'D-2026-001' };
   const base = { employe: emp, truck, mission, date, photos: [], valide: false, checklist: {}, data: {}, km: 0, litres: 0, montant: 0, reservoir: 0, note: '' };

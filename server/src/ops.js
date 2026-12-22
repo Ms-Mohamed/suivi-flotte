@@ -1,14 +1,18 @@
 import { Operation } from './models.js';
+import { SANS_FRAIS_CHAUFFEUR, coutsPourResultat } from './biz/coutsCamion.js';
 
-/** Totaux des opérations datées (hors supprimées), par « mois|camion » : { totals: {code: montant}, km, n }. */
+/** Bornes de dates d'un filtre sur le mois (« AAAA-MM » ou { $gte, $lte }). */
+const bornes = (month) => (typeof month === 'string' ? { from: `${month}-01`, to: `${month}-31` } : { ...(month?.$gte ? { from: `${month.$gte}-01` } : {}), ...(month?.$lte ? { to: `${month.$lte}-31` } : {}) });
+
+/** Totaux par « mois|camion » : { totals: {code: montant}, km, n } — opérations datées (hors supprimées) + dépenses et pannes rattachées au camion (non comptées dans n). */
 export async function opsIndex(filter = {}) {
-  const docs = await Operation.find({ ...filter, supprime: { $ne: true } }).lean();
+  const [ops, autres] = await Promise.all([Operation.find({ ...filter, ...SANS_FRAIS_CHAUFFEUR, supprime: { $ne: true } }).lean(), coutsPourResultat({ truck: filter.truck, ...bornes(filter.month) })]);
   const idx = new Map();
-  for (const o of docs) {
+  for (const o of [...ops, ...autres.map((x) => ({ ...x, horsJournal: true }))]) {
     const k = `${o.month}|${o.truck}`;
     const cur = idx.get(k) || { totals: {}, km: 0, n: 0 };
     cur.totals[o.code] = Math.round(((cur.totals[o.code] || 0) + o.montant) * 100) / 100;
-    cur.km += o.km || 0; cur.n += 1;
+    cur.km += o.km || 0; cur.n += o.horsJournal ? 0 : 1;
     idx.set(k, cur);
   }
   return idx;

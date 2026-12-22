@@ -1,4 +1,5 @@
 // Bureau : page complète d'un chauffeur pour un jour — tout ce que l'application mobile a envoyé, lisible, filtrable et contrôlable.
+import { localDate } from '../../../shared/calc.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Banknote, Camera, Check, CheckCheck, ChevronLeft, ChevronRight, ClipboardCheck, Clock, ExternalLink, FileText, Fuel, Gauge, MessageSquare, MessageSquarePlus, Phone, Route, Search, Send, Siren, Truck, Wallet, X } from 'lucide-react';
@@ -12,7 +13,7 @@ import { photoKey, usePhotos } from './driverPhotos.js';
 const ICONS = { Route, Fuel, Wallet, ClipboardCheck, FileText, Siren, MessageSquare };
 import { useOnDriverActivity } from '../DriverActivity.jsx';
 const REFRESH_MS = 30000;
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => localDate();
 const shiftDay = (iso, delta) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + delta); return d.toISOString().slice(0, 10); };
 const ETAT = { en_service: ['pos', L('On duty', 'En service')], actif: ['pos', L('Active', 'Actif')], termine: ['', L('Shift ended', 'Service terminé')], absent: ['warn', L('No news', 'Aucune nouvelle')] };
 const initials = (n = '') => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Truck, Entry, Operation, getSettings } from './models.js';
 import { requireRole } from './auth.js';
 import { PLAN, calcEntry, num, r2, addMonths, montantBase, isOpsMonth, OPS_CODES, localDate } from '../../shared/calc.js';
+import { SANS_FRAIS_CHAUFFEUR, coutsPourResultat } from './biz/coutsCamion.js';
 import { opsIndex, validDate, addDays, mondayOf, isoWeek } from './ops.js';
 import { operationsWorkbook } from './exporter.js';
 import { missionLinkedTo, refreshLinkedCosts } from './biz/dossiers.js';
@@ -44,7 +45,7 @@ const totaux = (list) => {
 };
 
 function listFilter(q) {
-  const f = {};
+  const f = { ...SANS_FRAIS_CHAUFFEUR };
   if (q.truck) { if (!mongoose.isValidObjectId(q.truck)) throw Object.assign(new Error('Camion invalide'), { status: 400 }); f.truck = oid(q.truck); }
   if (q.from || q.to) {
     for (const d of [q.from, q.to]) if (d && !validDate(d)) throw Object.assign(new Error('Date invalide (AAAA-MM-JJ)'), { status: 400 });
@@ -159,7 +160,8 @@ export function mountOps(r) {
     }
     const last = ends[nb - 1];
     const settings = plain(await getSettings());
-    const docs = await Operation.find({ supprime: { $ne: true }, date: { $gte: starts[0], $lte: last } }).lean();
+    const docs = await Operation.find({ ...SANS_FRAIS_CHAUFFEUR, supprime: { $ne: true }, date: { $gte: starts[0], $lte: last } }).lean();
+    const autres = await coutsPourResultat({ from: starts[0], to: last });   // dépenses et pannes rattachées aux camions
     const trucksAll = (await Truck.find({}).sort({ immatriculation: 1 }).lean()).map((t) => ({ ...t, _id: String(t._id) }));
     const months = []; for (let m = starts[0].slice(0, 7); m <= last.slice(0, 7); m = addMonths(m, 1)) months.push(m);
     const fixes = new Map(); // `${month}|${truck}` -> charges fixes mensuelles (fiche du mois, sans les opérations)
@@ -174,6 +176,7 @@ export function mountOps(r) {
       const wk = periodOf(o.date); if (!fleet.has(wk)) continue;
       bump(`${o.truck}|${wk}`, wk, (c) => { if (LABELS[o.code]?.type === 'produit') c.A += o.montant; else c.B += o.montant; c.km += o.km || 0; c.n += 1; });
     }
+    for (const o of autres) { const wk = periodOf(o.date); if (fleet.has(wk)) bump(`${o.truck}|${wk}`, wk, (c) => { c.B += o.montant; }); }
     for (const t of trucksAll) {
       for (const wk of starts) {
         let F = 0, manque = false;

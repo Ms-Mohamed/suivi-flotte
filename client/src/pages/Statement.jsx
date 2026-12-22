@@ -82,7 +82,7 @@ export default function Statement() {
         <div>
           <Link to="/camions" className="back"><ArrowLeft size={16} />Camions</Link>
           <h1 className="with-plate"><Plate>{truck.immatriculation}</Plate><span>Situation camion</span></h1>
-          <p className="muted">{[truck.marque, truck.modele].filter(Boolean).join(' ')}{truck.chauffeur ? ` · Chauffeur : ${truck.chauffeur}` : ''}</p>
+          <p className="muted">{[truck.marque, truck.modele].filter(Boolean).join(' ')}{truck.chauffeur && <span>{` · Chauffeur : ${truck.chauffeur}`}</span>}</p>
         </div>
         <div className="head-actions">
           <MonthPicker value={month} onChange={(m) => nav(`/camion/${id}/${m}`)} />
@@ -109,7 +109,7 @@ export default function Statement() {
           <section className="card">
             <div className="card-head"><h3>Activité du mois</h3><span className="muted">Alimente automatiquement les ventes et le gazole</span></div>
             {c.opsMode ? (
-              <div className="alert info" style={{ margin: 0 }}><Info size={18} /><div><strong>Mode opérations depuis {settings.dateBascule}.</strong> Les recettes et les charges variables de ce mois viennent uniquement des opérations datées ({ops.n} ligne{ops.n > 1 ? 's' : ''}{ops.km ? `, ${n0(ops.km)} km` : ''}) : km, tarif, gazole et montants saisis à la main ne comptent plus. Saisissez ici les charges fixes, la taxe annuelle, l’amortissement et l’impôt.</div></div>
+              <div className="alert info" style={{ margin: 0 }}><Info size={18} /><div><strong>{`Mode opérations depuis ${settings.dateBascule}.`}</strong>{' '}<span>{`Les recettes et les charges variables de ce mois viennent des opérations datées (${ops.n}${ops.km ? `, ${n0(ops.km)} km` : ''}) et des dépenses et pannes rattachées au camion.`}</span>{' '}<span>Les km, le tarif, le gazole et les montants saisis à la main ne comptent plus. Saisissez ici les charges fixes, la taxe annuelle, l’amortissement et l’impôt.</span></div></div>
             ) : (<div className="activity">
               <Field label="Km parcourus chargés"><NumInput value={entry.km} onChange={(v) => setField('km', v)} suffix="km" aria-label="Km parcourus chargés" /></Field>
               <Field label="Tarif au km"><NumInput value={entry.tarifKm} onChange={(v) => setField('tarifKm', v)} suffix="DHS/km" aria-label="Tarif au km" /></Field>
@@ -161,7 +161,7 @@ export default function Statement() {
                     <Segmented label="Mode impôt" value={entry.impot?.mode || 'auto'} onChange={(m) => edit((e) => ({ ...e, impot: { mode: m, montant: e.impot?.montant || c.impotAuto } }))} options={[{ value: 'auto', label: 'Automatique' }, { value: 'manuel', label: 'Saisie manuelle' }]} />
                     {(entry.impot?.mode || 'auto') === 'manuel'
                       ? <NumInput value={entry.impot?.montant || 0} onChange={(v) => edit((e) => ({ ...e, impot: { mode: 'manuel', montant: v } }))} suffix="DHS" aria-label="Impôt manuel" />
-                      : <small className="muted">IS {n2(settings.tauxIS)} % du brut positif{settings.cotisationMinimaleActive ? `, plancher : cotisation minimale ${n2(settings.cotisationMinimale)} % des produits` : ''} (réglable dans Paramètres)</small>}
+                      : <small className="muted">{`IS ${n2(settings.tauxIS)} % du brut positif`}{settings.cotisationMinimaleActive ? `, plancher : cotisation minimale ${n2(settings.cotisationMinimale)} % des produits` : ''} <span>(réglable dans Paramètres)</span></small>}
                   </div>
                 </div>
                 <b className="amt">{dhs(c.impot, 2)}</b>
@@ -219,7 +219,7 @@ function SaveStatus({ status, at }) {
   if (status === 'saving') return <span className="save busy"><Loader2 size={15} className="spin" />Enregistrement…</span>;
   if (status === 'dirty') return <span className="save dirty">Modifications en cours…</span>;
   if (status === 'error') return <span className="save err"><AlertCircle size={15} />Non enregistré — réessayez</span>;
-  if (status === 'saved') return <span className="save ok"><Check size={15} />Enregistré{hh ? ` à ${hh}` : ''}</span>;
+  if (status === 'saved') return <span className="save ok"><Check size={15} />{hh ? `Enregistré à ${hh}` : 'Enregistré'}</span>;
   return <span className="save">Pas encore enregistré</span>;
 }
 
@@ -249,7 +249,7 @@ function AccountRow({ acc, entry, calc, api: a }) {
     const m = modes[code] === 'mensuel' ? 'mensuel' : 'annuel';
     ctl = (<>
       <Segmented label="Mode" value={m} onChange={(v) => a.setMode(code, v)} options={[{ value: 'annuel', label: 'Annuel ÷ 12' }, { value: 'mensuel', label: 'Mensuel' }]} />
-      {m === 'annuel' ? <><NumInput value={entry.annuel?.[code] || 0} onChange={(v) => a.setAnnuel(code, v)} suffix="DHS/an" aria-label={`${acc.label} annuel`} /><small className="hint">= {mny(base)} {CUR_LABEL} par mois</small></>
+      {m === 'annuel' ? <><NumInput value={entry.annuel?.[code] || 0} onChange={(v) => a.setAnnuel(code, v)} suffix="DHS/an" aria-label={`${acc.label} annuel`} /><small className="hint">{`= ${mny(base)} ${CUR_LABEL} par mois`}</small></>
         : <NumInput value={entry.amounts[code] || 0} onChange={(v) => a.setAmount(code, v)} suffix="DHS" aria-label={acc.label} />}
     </>);
   } else {

@@ -9,10 +9,11 @@ import fs from 'node:fs/promises';
 import { boot, close } from './helpers.js';
 import { User } from '../src/models.js';
 import { hash } from '../src/auth.js';
+import { localDate } from '../../shared/calc.js';
 
 const tmp = path.join(os.tmpdir(), `sf-driveractivity-${Date.now()}`);
 process.env.UPLOAD_DIR = path.join(tmp, 'up');
-const today = new Date().toISOString().slice(0, 10);
+const today = localDate();
 const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
 let app, A, D, emp, dossier;
 const H = (t) => ({ Authorization: `Bearer ${t}`, 'X-Confirm-Caisse': '1' });

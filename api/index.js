@@ -2,12 +2,14 @@
 import { connectDb } from '../server/src/connect.js';
 import { createApp } from '../server/src/app.js';
 import { ensureAdmin } from '../server/src/auth.js';
+import { rattraperRevenusFactures } from '../server/src/biz/revenuDossier.js';
 
 const app = createApp();
 let ready;
 async function init() {
   await connectDb();
   await ensureAdmin();
+  await rattraperRevenusFactures();
 }
 export default async function handler(req, res) {
   try { await (ready ||= init().catch((e) => { ready = null; throw e; })); }

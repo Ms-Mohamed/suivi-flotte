@@ -7,10 +7,11 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { boot, close } from './helpers.js';
 import { calcMission } from '../../shared/doc.js';
+import { localDate } from '../../shared/calc.js';
 
 const tmp = path.join(os.tmpdir(), `sf-phases-${Date.now()}`);
 process.env.UPLOAD_DIR = path.join(tmp, 'up');
-const today = new Date().toISOString().slice(0, 10);
+const today = localDate();
 const addD = (n) => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const PDF = Buffer.from('%PDF-1.4\n%test\n');
 const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);

@@ -2,24 +2,21 @@
 import crypto from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { requireRole } from '../auth.js';
-import { Truck, Entry, Operation, getSettings } from '../models.js';
-import { CODE_GAZOLE, MONTH_RE, montantBase, isOpsMonth, OPS_CODES, addMonths, localDate } from '../../../shared/calc.js';
+import { Truck, Operation, getSettings } from '../models.js';
+import { PLAN, CODE_GAZOLE, MONTH_RE, addMonths, localDate } from '../../../shared/calc.js';
 import { r2 } from '../../../shared/doc.js';
 import { wrap, httpError, plain } from './util.js';
-import { Depense } from './models.js';
+import { SANS_FRAIS_CHAUFFEUR, coutsHorsOperations, lignesFichesMensuelles } from './coutsCamion.js';
 import { coutsGlobaux } from './coutsGlobal.js';
 import { looseKey, as24PlateKey, pdfRows, parseAs24, nievesColumns, parseNieves } from './fuelFormats.js';
 import { rawUpload } from './files.js';
 import { createAchatForImport } from './links.js';
 import { CODE_PEAGE, costCategory, dayRange, refreshLinkedCosts, planDossierLinks, linkOpsToDossiers } from './dossiers.js';
 
-/** Catégories de coûts camion de la feuille Excel → compte du plan comptable. */
-export const TRUCK_COST_CODES = { maintenance: '61330000', pneus: '61222000', diesel: CODE_GAZOLE, adblue: CODE_GAZOLE, peage: CODE_PEAGE, insurance: '61340000', lease: '61310000', deprication: '61900000' };
-export const TRUCK_CATS = Object.keys(TRUCK_COST_CODES);
+/** Catégories de coûts camion de la feuille Excel ; « other » : taxe, GPS, frais de route, salaires de la fiche et dépenses diverses du camion. */
+export const TRUCK_CATS = ['maintenance', 'pneus', 'diesel', 'adblue', 'peage', 'insurance', 'lease', 'deprication', 'other'];
 const CODE_TO_CAT = { '61330000': 'maintenance', '61222000': 'pneus', '61340000': 'insurance', '61310000': 'lease', '61900000': 'deprication' };
-const DEPENSE_TO_CAT = { 'Pneumatiques': 'pneus', 'Assurance': 'insurance', 'Péages': 'peage', 'Réparations': 'maintenance', 'Carburant (divers)': 'diesel' };
-const VARIABLE = new Set(OPS_CODES);
-const emptyCats = () => Object.fromEntries(TRUCK_CATS.map((c) => [c, 0]));
+const PRODUITS = new Set(PLAN.produits.map((p) => p.code));
 
 function monthRange(q) {
   const from = q.from || localDate().slice(0, 7); const to = q.to || from;
@@ -28,28 +25,19 @@ function monthRange(q) {
   return { from, to, months };
 }
 
-/** Coûts par camion et par catégorie sur une suite de mois : fiche mensuelle + opérations datées + dépenses rattachées au camion. */
+/** Coûts par camion et par catégorie sur une suite de mois : fiche mensuelle + opérations datées + dépenses et pannes rattachées au camion. Un compte sans colonne va dans « autres ». */
 export async function truckCosts(months) {
-  const [trucks, entries, ops, deps, settings] = await Promise.all([
-    Truck.find({}).sort({ immatriculation: 1 }).lean(), Entry.find({ month: { $in: months } }).lean(),
-    Operation.find({ month: { $in: months }, supprime: { $ne: true } }).lean(),
-    Depense.find({ truck: { $ne: null }, date: { $gte: `${months[0]}-01`, $lte: `${months[months.length - 1]}-31` } }).lean(), getSettings(),
+  const [trucks, ops, settings, autres] = await Promise.all([
+    Truck.find({}).sort({ immatriculation: 1 }).lean(), Operation.find({ ...SANS_FRAIS_CHAUFFEUR, month: { $in: months }, supprime: { $ne: true } }).lean(), getSettings(),
+    coutsHorsOperations({ from: `${months[0]}-01`, to: `${months[months.length - 1]}-31` }),
   ]);
-  const rows = new Map(trucks.map((t) => [String(t._id), { truck: String(t._id), immatriculation: t.immatriculation, byCat: emptyCats() }]));
-  const add = (truck, cat, v) => { const r = rows.get(String(truck)); if (r && cat && v) r.byCat[cat] = r2(r.byCat[cat] + v); };
-  const s = plain(settings);
-  for (const e of entries) {
-    const opsMonth = isOpsMonth(e.month, s);
-    for (const [cat, code] of Object.entries(TRUCK_COST_CODES)) {
-      if (cat === 'adblue' || (opsMonth && VARIABLE.has(code))) continue;
-      add(e.truck, cat, montantBase(e, code));
-    }
-  }
-  for (const o of ops) add(o.truck, costCategory(o) || CODE_TO_CAT[o.code], o.montant);
-  for (const d of deps) add(d.truck, DEPENSE_TO_CAT[d.categorie], d.montant);
-  const items = [...rows.values()].map((r) => ({ ...r, total: r2(Object.values(r.byCat).reduce((a, b) => a + b, 0)) }));
-  const totals = emptyCats(); for (const r of items) for (const c of TRUCK_CATS) totals[c] = r2(totals[c] + r.byCat[c]);
-  return { items, totals: { ...totals, total: r2(items.reduce((a, r) => a + r.total, 0)) } };
+  const fiches = await lignesFichesMensuelles(months, plain(settings));
+  const lignes = [...fiches, ...ops, ...autres].filter((l) => !PRODUITS.has(l.code)).map((l) => ({ truck: String(l.truck), cat: l.autre ? 'other' : costCategory(l) || CODE_TO_CAT[l.code] || 'other', montant: l.montant }));
+  const somme = (list) => r2(list.reduce((s, l) => s + l.montant, 0));
+  const parCat = (list) => Object.fromEntries(TRUCK_CATS.map((c) => [c, somme(list.filter((l) => l.cat === c))]));
+  const items = trucks.map((t) => { const l = lignes.filter((x) => x.truck === String(t._id)); return { truck: String(t._id), immatriculation: t.immatriculation, byCat: parCat(l), total: somme(l) }; });
+  const connus = lignes.filter((l) => items.some((t) => t.truck === l.truck));
+  return { items, totals: { ...parCat(connus), total: somme(connus) } };
 }
 
 // ---------- Import des factures Nieves / Shell / AS24 ----------

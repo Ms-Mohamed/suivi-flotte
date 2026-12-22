@@ -6,10 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { boot, close } from './helpers.js';
+import { localDate } from '../../shared/calc.js';
 
 const tmp = path.join(os.tmpdir(), `sf-driversuivi-${Date.now()}`);
 process.env.UPLOAD_DIR = path.join(tmp, 'up');
-const today = new Date().toISOString().slice(0, 10);
+const today = localDate();
 let app, A, D, truck, emp, dossier;
 const H = (t) => ({ Authorization: `Bearer ${t}`, 'X-Confirm-Caisse': '1' });
 const ok = (r, s = 200) => { assert.equal(r.status, s, JSON.stringify(r.body)); return r.body; };

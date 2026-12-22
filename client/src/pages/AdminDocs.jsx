@@ -32,7 +32,7 @@ export function AdminDocuments({ scope }) {
   const who = scope === 'chauffeur' ? [{ key: 'employe', label: L('Driver', 'Chauffeur'), type: 'ref', ref: 'chauffeurs', required: true }]
     : [];
   return (
-    <div translate="no">
+    <div>
       <CrudPage title={title} subtitle={subtitle} endpoint="/documents-admin" extraQuery={{ scope }} addLabel={L('New document', 'Nouveau document')} defaults={{ scope, type: ADMIN_DOC_TYPES[scope][0][0] }}
         filters={[...(scope === 'chauffeur' ? [{ key: 'employe', label: L('Driver', 'Chauffeur'), type: 'ref', ref: 'chauffeurs' }] : []), { key: 'type', label: 'Type', options: ADMIN_DOC_TYPES[scope] }, { key: 'statut', label: L('Status', 'État'), options: STATUS_FILTER }]}
         kpis={(d) => [{ label: L('Documents', 'Documents'), value: d.kpis?.total ?? 0 }, { label: L('Expired', 'Expirés'), value: d.kpis?.expire ?? 0, tone: d.kpis?.expire ? 'neg' : '' }, { label: L('≤ 7 days', '≤ 7 jours'), value: d.kpis?.j7 ?? 0, tone: d.kpis?.j7 ? 'neg' : '' }, { label: L('≤ 30 days', '≤ 30 jours'), value: (d.kpis?.j15 ?? 0) + (d.kpis?.j30 ?? 0) }]}

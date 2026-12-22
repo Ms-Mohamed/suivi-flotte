@@ -11,7 +11,7 @@ import { n2, fmtDate, todayStr, L, mny } from '../format.js';
 import { ReportPage } from './common.jsx';
 import { tooBig } from './shared.jsx';
 
-export const TRUCK_CATS = [['maintenance', 'Maintenance'], ['pneus', L('Tyres', 'Pneus')], ['diesel', 'Diesel'], ['adblue', 'AdBlue'], ['peage', L('Tolls', 'Péages')], ['insurance', L('Insurance', 'Assurance')], ['lease', L('Lease', 'Leasing')], ['deprication', L('Depreciation', 'Amortissement')]];
+export const TRUCK_CATS = [['maintenance', 'Maintenance'], ['pneus', L('Tyres', 'Pneus')], ['diesel', 'Diesel'], ['adblue', 'AdBlue'], ['peage', L('Tolls', 'Péages')], ['insurance', L('Insurance', 'Assurance')], ['lease', L('Lease', 'Leasing')], ['deprication', L('Depreciation', 'Amortissement')], ['other', L('Other', 'Autres')]];
 const CAT_LABEL = Object.fromEntries(TRUCK_CATS);
 const year = () => todayStr().slice(0, 4);
 const monthFilters = [{ key: 'from', label: L('From month', 'Du mois'), type: 'month', default: `${year()}-01` }, { key: 'to', label: L('To month', 'Au mois'), type: 'month', default: todayStr().slice(0, 7) }];
@@ -22,10 +22,10 @@ export function TruckCosts({ cat }) {
   const rows = (d) => (cat ? d.items.filter((r) => r.byCat[cat]) : d.items.filter((r) => r.total));
   return (
     <ReportPage key={cat || 'all'} title={cat ? `${L('Truck costs', 'Coûts camions')} — ${CAT_LABEL[cat]}` : L('Trucks — all costs', 'Camions — tous les coûts')}
-      subtitle={L('Monthly sheet amounts + dated entries + expenses linked to the truck', 'Montants des fiches mensuelles + opérations datées + dépenses rattachées au camion')}
+      subtitle={L('Monthly sheets + dated entries + expenses and breakdowns of the truck. Other = tax, GPS, road costs, salaries on the sheet…', 'Fiches mensuelles + opérations datées + dépenses et pannes du camion. Autres = taxe, GPS, frais de route, salaires de la fiche…')}
       endpoint="/couts/camions" filters={monthFilters} rows={rows}
       kpis={(d) => (cat ? [{ label: CAT_LABEL[cat], value: mny(d.totals?.[cat]) }, { label: L('Trucks', 'Camions'), value: rows(d).length }]
-        : [{ label: 'Total', value: mny(d.totals?.total) }, ...TRUCK_CATS.slice(0, 5).map(([k, l]) => ({ label: l, value: mny(d.totals?.[k]) }))])}
+        : [{ label: 'Total', value: mny(d.totals?.total) }, ...TRUCK_CATS.filter(([k]) => k !== 'adblue').slice(0, 4).map(([k, l]) => ({ label: l, value: mny(d.totals?.[k]) }))])}
       columns={[{ label: L('Truck', 'Camion'), render: (r) => <strong>{r.immatriculation}</strong>, print: (r) => r.immatriculation }, ...cols.map(([k, l]) => ({ label: l, align: 'r', render: (r) => mny(r.byCat[k]) })), ...(cat ? [] : [{ label: 'Total', align: 'r', render: (r) => <strong>{mny(r.total)}</strong>, print: (r) => mny(r.total) }])]}
       totalRow={(d) => ['Total', ...cols.map(([k]) => mny(d.totals?.[k])), ...(cat ? [] : [mny(d.totals?.total)])]}
       emptyText={L('No cost in this period.', 'Aucun coût sur cette période.')} />

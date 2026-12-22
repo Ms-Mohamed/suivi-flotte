@@ -6,9 +6,9 @@ import { boot, close } from './helpers.js';
 import { Caisse, PrimeRetenue, ReleveBancaire, DriverLog, Mission } from '../src/biz/models.js';
 import { Operation, User } from '../src/models.js';
 import { hash } from '../src/auth.js';
-import { CODE_GAZOLE } from '../../shared/calc.js';
+import { CODE_GAZOLE, localDate } from '../../shared/calc.js';
 
-const D = new Date().toISOString().slice(0, 10);
+const D = localDate();
 let app, A, t1, t2, cl, st, emp;
 const post = (p, b, h = {}) => request(app).post(`/api/${p}`).set(A).set(h).send(b);
 const put = (p, b) => request(app).put(`/api/${p}`).set(A).send(b);

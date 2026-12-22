@@ -1,6 +1,7 @@
 import { Truck, Entry, Operation, getSettings } from './models.js';
 import { PLAN, calcEntry, r2, MONTH_RE, addMonths, currentMonth, isOpsMonth } from '../../shared/calc.js';
 import { opsIndex } from './ops.js';
+import { SANS_FRAIS_CHAUFFEUR } from './biz/coutsCamion.js';
 import { rapportWorkbook } from './exporter.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -60,7 +61,7 @@ async function build(from, to) {
   const actifs = trend.filter((x) => x.mois > 0);
 
   // opérations de la période : volume et trajets
-  const ops = await Operation.find({ supprime: { $ne: true }, month: { $gte: from, $lte: to } }).lean();
+  const ops = await Operation.find({ ...SANS_FRAIS_CHAUFFEUR, supprime: { $ne: true }, month: { $gte: from, $lte: to } }).lean();
   const trajets = new Map(); let opsA = 0, opsB = 0, opsKm = 0;
   for (const o of ops) {
     const prod = LABELS[o.code]?.groupe === 'produits';

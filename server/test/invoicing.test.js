@@ -5,8 +5,9 @@ import request from 'supertest';
 import { boot, close } from './helpers.js';
 import { lignesDepuisMission } from '../src/biz/commercial.js';
 import { Mission } from '../src/biz/models.js';
+import { localDate } from '../../shared/calc.js';
 
-const D = new Date().toISOString().slice(0, 10);
+const D = localDate();
 let app, A, t1, cl;
 const post = (p, b) => request(app).post(`/api/${p}`).set(A).send(b);
 const put = (p, b) => request(app).put(`/api/${p}`).set(A).send(b);
@@ -70,9 +71,11 @@ test('saving a dossier without trips keeps its header fields', async () => {
 test('profitability counts linked fuel once', async () => {
   const m = ok(await post('missions', mission({ prixForfait: 5000 })), 201);
   const id = ok(await post('carburant', { truck: t1, date: D, kmCompteur: 1000, litres: 100, prixLitre: 10, montant: 1000 }), 201).id;
+  const avant = (await get(`rentabilite?from=${D}&to=${D}`)).body.kpis;
   ok(await put(`missions/${m._id}/couts-lies`, { operationIds: [id] }));
-  const k = (await get(`rentabilite?from=${D}&to=${D}`)).body.kpis;
-  assert.equal(k.gasoil, 0, 'fuel already linked to a dossier is not counted a second time');
+  const apres = (await get(`rentabilite?from=${D}&to=${D}`)).body.kpis;
+  assert.equal(apres.coutMissions, avant.coutMissions + 1000, 'the dossier now carries its fuel');
+  assert.deepEqual([apres.coutsTotal, apres.profit], [avant.coutsTotal, avant.profit], 'fuel linked to a dossier is not counted a second time');
 });
 
 test('issuing an invoice twice in parallel emits once with one number', async () => {

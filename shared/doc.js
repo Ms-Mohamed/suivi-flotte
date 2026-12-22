@@ -1,4 +1,6 @@
 // Calculs communs aux documents commerciaux (devis, BL, factures, avoirs, achats) — utilisés par l'API et l'interface.
+import { localDate } from './calc.js';
+
 export const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 export const num = (v) => { const n = typeof v === 'string' ? parseFloat(v.replace(/\s/g, '').replace(',', '.')) : Number(v); return Number.isFinite(n) ? n : 0; };
 export const TVA_TAUX = [0, 7, 10, 14, 20];
@@ -36,8 +38,11 @@ export function calcMission(m = {}) {
   return { base: r2(base), frais: r2(frais), totalHT: ht, totalTVA: tva, totalTTC: r2(ht + tva) };
 }
 
+/** Revenu HT d'un dossier (MAD) : le montant de sa facture émise, sinon son prix. */
+export const revenuDossier = (m = {}) => r2(m.montantFacture ?? num(m.totalHT));
+
 /** Statut de règlement d'un document : payee | partielle | impayee | en_retard. */
-export function statutReglement({ totalTTC = 0, paye = 0, avoirs = 0, echeance = '', today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) }) {
+export function statutReglement({ totalTTC = 0, paye = 0, avoirs = 0, echeance = '', today = localDate() }) {
   const reste = r2(num(totalTTC) - num(paye) - num(avoirs));
   if (num(totalTTC) > 0 && reste <= 0.005) return { reste: 0, statut: 'payee' };
   const base = num(paye) > 0 ? 'partielle' : 'impayee';

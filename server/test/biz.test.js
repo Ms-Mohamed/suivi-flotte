@@ -7,10 +7,11 @@ import fs from 'node:fs/promises';
 import { boot, close } from './helpers.js';
 import { calcBulletin, PAIE_DEFAUTS } from '../src/biz/rh.js';
 import { calcDoc, calcMission, statutReglement } from '../../shared/doc.js';
+import { localDate } from '../../shared/calc.js';
 
 const tmp = path.join(os.tmpdir(), `sf-biz-${Date.now()}`);
 process.env.BACKUP_DIR = path.join(tmp, 'bk'); process.env.UPLOAD_DIR = path.join(tmp, 'up');
-const today = new Date().toISOString().slice(0, 10);
+const today = localDate();
 const addD = (n) => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 let app, A, L, S, t1, t2, cl, cl2;
 // Ces scénarios partent d'une caisse vide : les sorties d'espèces sont confirmées (cf. workflow.test.js pour la confirmation elle-même).
@@ -140,10 +141,11 @@ test('facture annulée libère les missions ; numéro attribué à l’émission
 });
 
 test('rentabilité : par mission, client et véhicule', async () => {
+  // Facture de 2600 HT moins l'avoir de 500 HT.
   const r = ok(await get('rentabilite?from=2026-05-01&to=2026-05-31'));
-  const mm = r.parMission.find((x) => x.ref === 'D-2026-001'); assert.equal(mm.revenu, 2600); assert.equal(mm.cout, 300); assert.equal(mm.marge, 2300);
-  const cc = r.parClient.find((x) => x.client === 'Global Import'); assert.equal(cc.revenu, 2600); assert.equal(cc.marge, 2300);
-  const vv = r.parVehicule.find((x) => x.immatriculation === 'B1-A-1'); assert.equal(vv.produits, 2600); assert.equal(vv.charges, 300);
+  const mm = r.parMission.find((x) => x.ref === 'D-2026-001'); assert.equal(mm.revenu, 2100); assert.equal(mm.cout, 300); assert.equal(mm.marge, 1800);
+  const cc = r.parClient.find((x) => x.client === 'Global Import'); assert.equal(cc.revenu, 2100); assert.equal(cc.marge, 1800);
+  const vv = r.parVehicule.find((x) => x.immatriculation === 'B1-A-1'); assert.equal(vv.produits, 2100); assert.equal(vv.charges, 300);
 });
 
 test('sous-traitance : coût, paiements bornés, rapport tonnage', async () => {
@@ -151,7 +153,7 @@ test('sous-traitance : coût, paiements bornés, rapport tonnage', async () => {
   const v = ok(await post('vehicules-st', { sousTraitant: st, immatriculation: '38054-B-3', capaciteTonnes: 28 }, S), 201)._id;
   const m = ok(await post('missions', { type: 'soustraite', client: cl, sousTraitant: st, vehiculeST: v, modeST: 'tonnage', dateMission: '2026-05-10', tonnage: 20, prixUnitaire: 120, prixUnitaireST: 90, statut: 'terminee', truck: t1 }, S), 201);
   assert.equal(m.coutST, 1800); assert.equal(m.totalHT, 2400); assert.equal(m.truck, null);
-  assert.equal(ok(await get('entries/' + t1 + '/2026-05')).calc.A, 2600);               // la sous-traitance n'entre pas dans le résultat d'un camion
+  assert.equal(ok(await get('entries/' + t1 + '/2026-05')).calc.A, 2100);               // la sous-traitance n'entre pas dans le résultat d'un camion
   ok(await post('paiements-st', { sousTraitant: st, mission: m._id, date: today, montant: 1000, mode: 'especes' }, S), 201);
   assert.equal((await post('paiements-st', { sousTraitant: st, mission: m._id, date: today, montant: 900 }, S)).status, 400);
   const op = ok(await get('st/operations')); assert.equal(op.items[0].paye, 1000); assert.equal(op.items[0].reste, 800); assert.equal(op.items[0].marge, 600);
@@ -310,7 +312,7 @@ test('sauvegarde / restauration : toutes les données métier et leurs liens rev
   assert.equal(ok(await get('rh/employes')).total, before.employes); assert.equal(ok(await get('caisse')).kpis.solde, before.caisse); assert.equal(ok(await get('paiements')).total, before.paiements);
   const f = ok(await get('factures')).items[0]; assert.ok(f.client.nom);                                                   // la référence client est bien un ObjectId rétabli
   const m = ok(await get('missions?limit=1')).items[0]; assert.ok(m.client.nom);
-  assert.equal(ok(await get(`entries/${t1}/2026-05`)).calc.A, 2600);                                                       // opérations de mission restaurées
+  assert.equal(ok(await get(`entries/${t1}/2026-05`)).calc.A, 2100);                                                       // opérations de mission restaurées
 });
 
 test('coordonnées entreprise : enregistrées, relues, et conservées quand un autre formulaire enregistre sans elles', async () => {

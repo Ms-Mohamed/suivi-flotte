@@ -4,17 +4,16 @@ import { PLAN, montantBase, isOpsMonth, OPS_CODES, addMonths, localDate } from '
 import { r2 } from '../../../shared/doc.js';
 import { Achat, Bulletin, Caisse, Depense, DriverLog, Employe, Mission, Panne, TmsaAction } from './models.js';
 import { deplacementsDuMois } from './salaireChauffeur.js';
+import { DEPENSE_CHAUFFEUR, panneDejaComptee } from './coutsCamion.js';
 
 export const CATEGORIES_COUTS = ['maintenance', 'pneus', 'carburant', 'peage', 'trucks', 'deplacement', 'salary', 'shipments', 'achats', 'office'];
 const CODE_CATEGORIE = { 61221000: 'carburant', 61222000: 'pneus', 61330000: 'maintenance', 61420000: 'peage', 61430000: 'deplacement', 61710000: 'salary', 61740000: 'salary' };   // les autres comptes de charge : « trucks »
-const DEPENSE_CATEGORIE = { 'Réparations': 'maintenance', Pneumatiques: 'pneus', 'Carburant (divers)': 'carburant', 'Péages': 'peage' };
+const DEPENSE_CATEGORIE = { 'Réparations': 'maintenance', Pneumatiques: 'pneus', 'Carburant (divers)': 'carburant', 'Péages': 'peage', [DEPENSE_CHAUFFEUR]: 'deplacement' };
 const COMPTES = new Map(PLAN.charges.flatMap((g) => g.comptes).map((c) => [c.code, c.label]));
 const VARIABLES = new Set(OPS_CODES);
 /** Sorties de caisse saisies à la main qui déplacent de l'argent sans être un coût (dépôt en banque, avance). */
 const PAS_UN_COUT = /banque|bank|versement|d[ée]p[ôo]t|deposit|avance|advance|allowance/i;
-const JOURS_PANNE = 30;
 
-const joursEntre = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
 const codeCategorie = (code) => CODE_CATEGORIE[code] || 'trucks';
 const enMad = (l, taux) => (l.data?.montantMad > 0 ? l.data.montantMad : r2((l.montant || 0) * (String(l.data?.devise).toLowerCase() === 'eur' ? taux : 1)));
 
@@ -37,8 +36,7 @@ function lignesFiches(entries, plaque, settings, moisPayes) {
 
 /** Pannes chiffrées, sauf si la même réparation (même camion, même montant, à 30 jours près) est déjà dans les coûts d'entretien. */
 function lignesPannes(pannes, entretien, plaque) {
-  const deja = (p) => entretien.some((x) => String(x.truck) === String(p.truck) && Math.abs(x.montant - p.cout) < 0.01 && joursEntre(x.date, p.date) <= JOURS_PANNE);
-  return pannes.filter((p) => p.cout > 0 && !deja(p)).map((p) => ({ source: 'panne', categorie: 'maintenance', date: p.date, libelle: plaque(p.truck), detail: `Panne : ${p.description}`, montant: p.cout }));
+  return pannes.filter((p) => p.cout > 0 && !panneDejaComptee(p, entretien)).map((p) => ({ source: 'panne', categorie: 'maintenance', date: p.date, libelle: plaque(p.truck), detail: `Panne : ${p.description}`, montant: p.cout }));
 }
 
 /** Assemble toutes les lignes (fonction pure). Toutes les listes sont brutes ; le tri par période se fait ici. */

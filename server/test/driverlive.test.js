@@ -9,10 +9,11 @@ import mongoose from 'mongoose';
 import { boot, close } from './helpers.js';
 import { DriverLog } from '../src/biz/models.js';
 import { getSettings } from '../src/models.js';
+import { localDate } from '../../shared/calc.js';
 
 const tmp = path.join(os.tmpdir(), `sf-driverlive-${Date.now()}`);
 process.env.UPLOAD_DIR = path.join(tmp, 'up');
-const today = new Date().toISOString().slice(0, 10);
+const today = localDate();
 const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
 let app, A, S, NAT, INT, t1, t2, empNat, empInt, dossier;
 const H = (t) => ({ Authorization: `Bearer ${t}`, 'X-Confirm-Caisse': '1' });
@@ -124,4 +125,12 @@ test('the driver gets the office name and phone to call from the app', async () 
   const me = ok(await get('driver/me', NAT));
   assert.equal(me.bureau.telephone, '+212522000000');
   assert.ok(!('rib' in me.bureau) && !('ice' in me.bureau), 'no company banking or tax data leaks to drivers');
+});
+
+test('costs of an open dossier stay complete on the phone even after more than 100 other entries', async () => {
+  const frais = ok(await post('driver/logs', { type: 'evenement', action: 'frais', montant: 77, mission: dossier._id, date: '2026-01-02', data: { genre: 'Parking', devise: 'dh' } }, INT), 201);
+  const { DriverLog } = await import('../src/biz/models.js');
+  await DriverLog.insertMany(Array.from({ length: 101 }, () => ({ type: 'evenement', action: 'message', employe: empInt, date: today, heure: '10:00' })));
+  const items = ok(await get('driver/logs', INT)).items;
+  assert.equal(items.filter((l) => l._id === frais._id).length, 1);
 });

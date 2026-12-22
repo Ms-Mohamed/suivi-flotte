@@ -6,8 +6,9 @@ import mongoose from 'mongoose';
 import { boot, close } from './helpers.js';
 import { User } from '../src/models.js';
 import { hash } from '../src/auth.js';
+import { localDate } from '../../shared/calc.js';
 
-const today = new Date().toISOString().slice(0, 10);
+const today = localDate();
 let app, A, emp, empNoDossier, dossier;
 const H = (t) => ({ Authorization: `Bearer ${t}`, 'X-Confirm-Caisse': '1' });
 const ok = (r, s = 200) => { assert.equal(r.status, s, JSON.stringify(r.body)); return r.body; };

@@ -19,7 +19,7 @@ function MatchModal({ line, onClose, onDone }) {
   };
   return (
     <Modal title={`${L('Reconcile', 'Rapprocher')} — ${line.libelle} (${mny(line.montant)})`} onClose={onClose}>
-      <div translate="no">
+      <div>
         {!items ? <Spinner /> : !items.length ? <p className="muted">{L('No payment or cash movement of the same amount within ±10 days.', 'Aucun paiement ni mouvement de caisse du même montant à ± 10 jours.')}</p> : (
           <table className="tbl"><thead><tr><th>Date</th><th>{L('Movement', 'Mouvement')}</th><th className="r">{L('Amount', 'Montant')}</th><th /></tr></thead>
             <tbody>{items.map((s) => <tr key={`${s.type}-${s.id}`}><td>{fmtDate(s.date)}</td><td>{s.libelle}</td><td className="r num">{mny(s.montant)}</td><td className="r"><button className="btn" onClick={() => save({ type: s.type, id: s.id, libelle: s.libelle })}>{L('Match', 'Pointer')}</button></td></tr>)}</tbody></table>
@@ -41,7 +41,7 @@ export function ReleveBancaire() {
     try { const r = await upload('/releve-bancaire/import', f); toast(L(`${r.crees} line(s) imported${r.doublons ? `, ${r.doublons} already imported (skipped)` : ''}`, `${r.crees} ligne(s) importée(s)${r.doublons ? `, ${r.doublons} déjà importée(s) (ignorée(s))` : ''}`)); reload(); } catch (e) { toast(e.message, 'err'); }
   }, tooBig(toast));
   return (
-    <div translate="no">
+    <div>
       <CrudPage title={L('Bank statement', 'Relevé bancaire')} subtitle={L('Enter or import the bank lines, then match each one with a payment or a cash movement', 'Saisissez ou importez les lignes de la banque, puis pointez-les avec un paiement ou un mouvement de caisse')}
         endpoint="/releve-bancaire" dateFilter addLabel={L('New line', 'Nouvelle ligne')} defaults={{ sens: 'debit', pointe: false, lien: {} }}
         headExtra={({ reload }) => <button className="btn" onClick={() => importCsv(reload)}><Upload size={16} />{L('Import CSV', 'Importer un CSV')}</button>}
@@ -63,7 +63,7 @@ const TMSA_TYPES = [['inspection', 'Inspection'], ['audit', 'Audit'], ['formatio
 /** TMSA (Tanker Management and Self-Assessment) : actions, inspections et audits rattachés à un dossier. */
 export function Tmsa() {
   return (
-    <div translate="no">
+    <div>
       <CrudPage title="TMSA" subtitle="Tanker Management and Self-Assessment — inspections, audits, incidents and follow-up actions per dossier" endpoint="/tmsa" dateFilter addLabel={L('New TMSA action', 'Nouvelle action TMSA')} defaults={{ type: 'inspection', statut: 'ouvert' }}
         filters={[{ key: 'mission', label: L('Dossier', 'Dossier'), type: 'ref', ref: { url: '/missions?limit=1000', label: (m) => `${m.ref} — ${m.client?.nom || ''}` } }, { key: 'type', label: 'Type', options: TMSA_TYPES }, { key: 'statut', label: L('Status', 'Statut'), options: [['ouvert', L('Open', 'Ouvert')], ['clos', L('Closed', 'Clos')]] }]}
         kpis={(d) => [{ label: L('Actions', 'Actions'), value: d.kpis?.total ?? 0 }, { label: L('Open', 'Ouvertes'), value: d.kpis?.ouvertes ?? 0, tone: d.kpis?.ouvertes ? 'warn' : '' }, { label: L('Closed', 'Closes'), value: d.kpis?.closes ?? 0 }, { label: L('Cost', 'Coût'), value: mny(d.kpis?.cout) }]}

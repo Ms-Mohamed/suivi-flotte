@@ -23,7 +23,7 @@ export default function TruckHistory() {
         <div>
           <Link to="/camions" className="back"><ArrowLeft size={16} />Camions</Link>
           <h1 className="with-plate"><Plate>{truck.immatriculation}</Plate><span>Historique</span></h1>
-          <p className="muted">{[truck.marque, truck.modele].filter(Boolean).join(' ')}{truck.chauffeur ? ` · Chauffeur : ${truck.chauffeur}` : ''}</p>
+          <p className="muted">{[truck.marque, truck.modele].filter(Boolean).join(' ')}{truck.chauffeur && <span>{` · Chauffeur : ${truck.chauffeur}`}</span>}</p>
         </div>
         <div className="head-actions"><Link className="btn" to={`/camion/${id}/${currentMonth()}`}><FileText size={17} />Situation du mois</Link></div>
       </div>

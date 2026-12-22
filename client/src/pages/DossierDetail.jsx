@@ -216,7 +216,7 @@ export default function DossierDetail() {
       {factureNode}
       {canWrite && !['terminee', 'annulee'].includes(m.statut) && <PhoneBar m={m} />}
       <section className="kpis" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
-        <Kpi label={L('Turnover excl. VAT', 'Chiffre HT')} value={mny(m.totalHT)} />
+        <Kpi label={L('Turnover excl. VAT', 'Chiffre HT')} value={mny(m.revenu ?? m.totalHT)} />
         <Kpi label={L('Costs', 'Coûts')} value={mny(m.coutTotal)} />
         <Kpi label={L('Margin', 'Marge')} value={mny(m.marge)} tone={neg(m.marge)} />
         <Kpi label="km camion / km client" value={`${n2((m.trajets || []).reduce((s, t) => s + (t.kmCamion || 0), 0))} / ${n2((m.trajets || []).reduce((s, t) => s + (t.kmClient || 0), 0))}`} />

@@ -1,19 +1,19 @@
 import { z } from 'zod';
 import { requireRole } from '../auth.js';
 import { Truck, Operation, getSettings } from '../models.js';
-import { PLAN, CODE_VENTES } from '../../../shared/calc.js';
-import { calcDoc, calcMission, kmFactures, statutReglement, r2 } from '../../../shared/doc.js';
+import { PLAN } from '../../../shared/calc.js';
+import { calcDoc, calcMission, kmFactures, revenuDossier, statutReglement, r2 } from '../../../shared/doc.js';
 import { DEVISES, lignesFactureDossiers, referenceDossiers } from '../../../shared/facture.js';
 import { ZONES } from '../../../shared/salaire.js';
 import { mountCrud } from './crud.js';
+import { syncMission, majRevenusFacture } from './revenuDossier.js';
+export { syncMission };
 import { numeroFacture, mountNumeroFacture } from './numeroFacture.js';
 import { wrap, plain, who, httpError, isId, today, zDate, zDateOpt, zId, zIdOpt, zMoney, zAmount, zText, zTva, zMode, zLignes, zFrais, oid } from './util.js';
 import { Client, Mission, Devis, BonLivraison, Facture, Avoir, Paiement, Caisse, Depense, Employe, SousTraitant, VehiculeST, PaiementST, nextNumber, nextSeq } from './models.js';
 
-const CODE_FRAIS_ROUTE = '61430000';           // Frais de route chauffeur
 export const VAR_CODES =PLAN.charges.find((g) => g.key === 'variables').comptes.map((c) => c.code);
 const MISSION_STATUTS = ['brouillon', 'planifiee', 'en_cours', 'terminee', 'annulee'];
-const REVENUE_STATUS = ['terminee'];            // une mission compte dans le résultat des camions quand elle est terminée
 
 const tiersBody = z.object({
   nom: z.string().trim().min(1, 'Le nom est obligatoire').max(120), ice: zText(30), if: zText(30), rc: zText(30), adresse: zText(200), ville: zText(60), telephone: zText(40), email: zText(120), contact: zText(80), notes: zText(1000),
@@ -53,21 +53,6 @@ export async function checkCaisse(req, sortie, exclude = null) {
   if (solde - sortie < -0.005) {
     throw Object.assign(httpError(409, `La caisse va passer en négatif : solde actuel ${solde} DHS, sortie de ${r2(sortie)} DHS, nouveau solde ${r2(solde - sortie)} DHS. Continuer quand même ?`), { confirm: 'caisse' });
   }
-}
-
-// ---------- Mission → opérations des camions ----------
-export async function syncMission(m) {
-  await Operation.deleteMany({ 'meta.missionId': String(m._id) });
-  if (m.type !== 'interne' || !m.truck || !REVENUE_STATUS.includes(m.statut)) return;
-  const date = m.dateMission, month = date.slice(0, 7), voyage = `${m.ref} ${m.villeCharge}${m.villeDecharge ? `–${m.villeDecharge}` : ''}`.trim();
-  const base = { truck: m.truck, date, month, voyage, createdBy: 'Mission', kind: 'voyage', meta: { missionId: String(m._id), ref: m.ref }, historique: [{ at: new Date(), par: 'Mission', action: 'creation' }] };
-  const docs = [];
-  const kmCamion = (m.trajets || []).reduce((s, t) => s + (t.kmCamion || 0), 0);
-  if (m.totalHT > 0) docs.push({ ...base, code: CODE_VENTES, montant: m.totalHT, km: kmCamion || m.distance || 0, note: m.marchandise || '' });
-  for (const c of m.charges || []) if (c.montant > 0) docs.push({ ...base, code: c.code, montant: c.montant, km: 0, note: c.note || '' });
-  // Dépenses du chauffeur saisies sur chaque trajet : frais de route du camion de ce trajet.
-  for (const t of m.trajets || []) if (t.depensesChauffeur > 0) docs.push({ ...base, truck: t.truck || m.truck, code: CODE_FRAIS_ROUTE, montant: t.depensesChauffeur, km: 0, note: [t.depart, t.arrivee].filter(Boolean).join(' → ') });
-  if (docs.length) await Operation.insertMany(docs);
 }
 
 // ---------- Dossier (mission) : frais, trajets, numérotation, historique ----------
@@ -159,7 +144,7 @@ async function missionPre(b, req, existing) {
 const missionPop = [{ path: 'client', select: 'nom ice tvaDefaut' }, { path: 'truck', select: 'immatriculation marque modele' }, { path: 'chauffeur', select: 'nom matricule' },
   { path: 'sousTraitant', select: 'nom' }, { path: 'vehiculeST', select: 'immatriculation' }, { path: 'facture', select: 'numero statut' },
   { path: 'trajets.truck', select: 'immatriculation' }, { path: 'trajets.chauffeur', select: 'nom matricule' }];
-export const missionView = (m) => ({ ...m, marge: r2((m.totalHT || 0) - (m.coutTotal || 0)), documents: (m.documents || []).map(({ chemin, ...d }) => d) });
+export const missionView = (m) => ({ ...m, revenu: revenuDossier(m), marge: r2(revenuDossier(m) - (m.coutTotal || 0)), documents: (m.documents || []).map(({ chemin, ...d }) => d) });
 export { missionPop };
 
 // ---------- Factures : lignes depuis missions / locations ----------
@@ -189,6 +174,10 @@ async function facturePre(b, req, existing) {
   if (!b.echeance) { const d = new Date(`${b.date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + (client.delaiPaiement ?? 30)); b.echeance = d.toISOString().slice(0, 10); }
   b.taux = b.devise === 'EUR' && b.taux ? b.taux : await tauxFacture(b.devise);
   applyTotals(b); b.reste = r2(b.totalTTC - (existing?.paye || 0) - (existing?.avoirs || 0));
+  await verifierLiens(b, existing);
+}
+/** Dossiers et locations d'une facture : même client, terminés, pas déjà sur une autre facture. */
+async function verifierLiens(b, existing) {
   const { Location } = await import('./models.js');
   for (const [Model, ids, label] of [[Mission, b.missions, 'mission'], [Location, b.locations, 'location']]) {
     if (!ids.length) continue;
@@ -242,7 +231,7 @@ export function mountCommercial(r) {
       const ok = docs.filter((m) => m.statut !== 'annulee' && m.statut !== 'brouillon');
       const by = (s) => docs.filter((m) => m.statut === s).length;
       return { kpis: { total: docs.length, brouillon: by('brouillon'), planifiee: by('planifiee'), en_cours: by('en_cours'), terminee: by('terminee'), annulee: by('annulee'),
-        totalHT: r2(ok.reduce((s, m) => s + m.totalHT, 0)), totalTTC: r2(ok.reduce((s, m) => s + m.totalTTC, 0)), tonnage: r2(ok.reduce((s, m) => s + m.tonnage, 0)),
+        totalHT: r2(ok.reduce((s, m) => s + revenuDossier(m), 0)), totalTTC: r2(ok.reduce((s, m) => s + m.totalTTC, 0)), tonnage: r2(ok.reduce((s, m) => s + m.tonnage, 0)),
         nonFacturees: docs.filter((m) => m.statut === 'terminee' && !m.facture).length, montantNonFacture: r2(docs.filter((m) => m.statut === 'terminee' && !m.facture).reduce((s, m) => s + m.totalHT, 0)) } };
     } });
 
@@ -255,35 +244,6 @@ export function mountCommercial(r) {
     const bl = await BonLivraison.create({ numero: await nextNumber('BL', yearOf(m.dateMission)), client: m.client, mission: m._id, date: m.dateDechargement || m.dateMission, lieuLivraison: m.villeDecharge,
       camion: m.truck?.immatriculation || '', chauffeur: m.chauffeur?.nom || '', lignes: [{ designation: m.marchandise || `Marchandise ${m.ref}`, qte: m.tonnage || 1, unite: m.tonnage ? 't' : 'u', pu: 0, tva: 0 }] });
     res.status(201).json(plain(bl));
-  }));
-
-  // ---------- Rentabilité ----------
-  r.get('/rentabilite', wrap(async (req, res) => {
-    const from = req.query.from || `${today().slice(0, 4)}-01-01`, to = req.query.to || today();
-    const [missions, ops, trucks, clients] = await Promise.all([
-      Mission.find({ dateMission: { $gte: from, $lte: to }, statut: { $nin: ['brouillon', 'annulee'] } }).populate('client', 'nom').populate('truck', 'immatriculation').populate('sousTraitant', 'nom').lean(),
-      Operation.find({ date: { $gte: from, $lte: to }, supprime: { $ne: true } }).lean(), Truck.find({}).lean(), Client.find({}).lean() ]);
-    const done = missions.filter((m) => REVENUE_STATUS.includes(m.statut));
-    const parMission = missions.map((m) => { const rev = REVENUE_STATUS.includes(m.statut) ? m.totalHT : 0; const cout = REVENUE_STATUS.includes(m.statut) ? m.coutTotal : 0;
-      return { id: String(m._id), ref: m.ref, date: m.dateMission, client: m.client?.nom || '—', type: m.type, truck: m.truck?.immatriculation || m.sousTraitant?.nom || '—', statut: m.statut, revenu: r2(rev), cout: r2(cout), marge: r2(rev - cout), taux: rev ? r2(((rev - cout) / rev) * 100) : 0, montantPrevu: m.totalHT }; });
-    const cl = new Map();
-    for (const m of done) { const k = String(m.client?._id); const c = cl.get(k) || { client: m.client?.nom || '—', missions: 0, revenu: 0, cout: 0 }; c.missions++; c.revenu += m.totalHT; c.cout += m.coutTotal; cl.set(k, c); }
-    const tk = new Map(trucks.map((t) => [String(t._id), { id: String(t._id), immatriculation: t.immatriculation, produits: 0, charges: 0, gasoil: 0, maintenance: 0, km: 0, missions: 0 }]));
-    const prod = new Set(PLAN.produits.map((p) => p.code));
-    let gasoil = 0, maintenance = 0;
-    const deja = new Set(done.flatMap((m) => (m.operationsLiees || []).map(String)));
-    for (const o of ops) { const t = tk.get(String(o.truck)); if (!t) continue;
-      if (prod.has(o.code)) t.produits += o.montant; else t.charges += o.montant;
-      if (o.kind === 'plein') { t.gasoil += o.montant; if (!deja.has(String(o._id))) gasoil += o.montant; } if (o.kind === 'entretien') { t.maintenance += o.montant; maintenance += o.montant; } t.km += o.km || 0; }
-    for (const m of done) { const t = tk.get(String(m.truck?._id)); if (t) t.missions++; }
-    const sum = (a, k) => r2(a.reduce((s, x) => s + x[k], 0));
-    const revenu = sum(parMission, 'revenu'), coutMissions = sum(parMission, 'cout');
-    res.json({ from, to,
-      kpis: { revenu, coutMissions, gasoil: r2(gasoil), maintenance: r2(maintenance), profit: r2(revenu - coutMissions - gasoil - maintenance), taux: revenu ? r2(((revenu - coutMissions - gasoil - maintenance) / revenu) * 100) : 0,
-        nbMissions: done.length, enCours: missions.filter((m) => m.statut === 'en_cours').length, planifiees: missions.filter((m) => m.statut === 'planifiee').length, perte: parMission.filter((m) => m.marge < 0 && m.revenu > 0).length },
-      parMission: parMission.sort((a, b) => a.marge - b.marge),
-      parClient: [...cl.values()].map((c) => ({ ...c, revenu: r2(c.revenu), cout: r2(c.cout), marge: r2(c.revenu - c.cout), taux: c.revenu ? r2(((c.revenu - c.cout) / c.revenu) * 100) : 0 })).sort((a, b) => b.revenu - a.revenu),
-      parVehicule: [...tk.values()].filter((t) => t.produits || t.charges).map((t) => ({ ...t, produits: r2(t.produits), charges: r2(t.charges), net: r2(t.produits - t.charges), taux: t.produits ? r2(((t.produits - t.charges) / t.produits) * 100) : 0 })).sort((a, b) => a.net - b.net) });
   }));
 
   // ---------- Devis ----------
@@ -354,6 +314,18 @@ export function mountCommercial(r) {
     if (!(await Facture.findOneAndUpdate({ _id: f._id, statut: 'brouillon' }, { $set: { statut: 'emise' } }))) throw httpError(409, 'Facture déjà émise');
     try { f.numero = await numeroFacture(f.date); f.statut = 'emise'; f.reste = r2(f.totalTTC - f.paye - f.avoirs); await f.save(); }
     catch (e) { await Facture.updateOne({ _id: f._id, numero: { $in: [null, ''] } }, { $set: { statut: 'brouillon' } }); throw e; }
+    await majRevenusFacture(f._id);
+    res.json(factureView(plain(f)));
+  }));
+  /** Rattache des dossiers à une facture saisie à la main (même déjà émise ou payée) : son montant devient leur revenu. */
+  r.post('/factures/:id/dossiers', canWrite, wrap(async (req, res) => {
+    if (!isId(req.params.id)) throw httpError(400, 'Identifiant invalide');
+    const { missions } = z.object({ missions: z.array(zId).min(1, 'Choisissez au moins un dossier').max(100) }).parse(req.body);
+    const f = await Facture.findById(req.params.id); if (!f) throw httpError(404, 'Facture introuvable');
+    if (f.statut === 'annulee') throw httpError(409, 'Facture annulée');
+    if (f.missions.length || f.locations.length) throw httpError(409, 'Cette facture est déjà rattachée');
+    await verifierLiens({ client: f.client, missions, locations: [] }, f);
+    f.missions = missions; await f.save(); await factureLinks(f); await majRevenusFacture(f._id);
     res.json(factureView(plain(f)));
   }));
   r.post('/factures/:id/annuler', canWrite, wrap(async (req, res) => {
@@ -361,7 +333,7 @@ export function mountCommercial(r) {
     const f = await Facture.findById(req.params.id); if (!f) throw httpError(404, 'Facture introuvable');
     if (f.statut !== 'emise') throw httpError(409, 'Seule une facture émise peut être annulée');
     if (f.paye > 0) throw httpError(409, 'Cette facture a des paiements : supprimez-les d\'abord');
-    f.statut = 'annulee'; await f.save(); await factureLinks(f); await reopenDevis(f._id);
+    f.statut = 'annulee'; await f.save(); await factureLinks(f); await majRevenusFacture(f._id); await reopenDevis(f._id);
     res.json(factureView(plain(f)));
   }));
 
@@ -378,6 +350,7 @@ export function mountCommercial(r) {
   }));
 
   // ---------- Avoirs ----------
+  const apresAvoir = async (d) => { await recomputeFacture(d.facture); await majRevenusFacture(d.facture); };
   const avoirBody = z.object({ facture: zId, date: zDate, motif: zText(300), lignes: zLignes, fraisSupp: zFrais, remisePct: z.number().min(0).max(100).default(0), observation: zText(500) });
   mountCrud(r, { path: '/avoirs', Model: Avoir, body: avoirBody, populate: [{ path: 'client', select: 'nom ice adresse ville' }, { path: 'facture', select: 'numero totalTTC' }], sort: { date: -1, createdAt: -1 }, dateField: 'date', filters: ['client', 'facture'], refFilters: ['client', 'facture'],
     search: ['numero', 'client.nom', 'facture.numero', 'motif'],
@@ -389,7 +362,7 @@ export function mountCommercial(r) {
       const max = r2(f.totalTTC - others - (f.paye || 0));
       if (t.totalTTC > max + 0.005) throw httpError(400, max > 0.005 ? `L'avoir dépasse le reste à payer de la facture (${max} DHS maximum)` : 'Facture déjà réglée : réduisez ou supprimez le paiement avant de créer un avoir');
       b.client = f.client; if (!ex) b.numero = await nextNumber('AV', yearOf(b.date));
-    }, post: (d) => recomputeFacture(d.facture), afterDelete: (d) => recomputeFacture(d.facture),
+    }, post: apresAvoir, afterDelete: apresAvoir,
     summary: (docs) => ({ kpis: { nb: docs.length, ttc: r2(docs.reduce((s, a) => s + a.totalTTC, 0)) } }) });
 
   // ---------- Paiements clients ----------

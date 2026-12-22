@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { boot, close } from './helpers.js';
 import { analyserPleins, etatPlan } from '../src/fleetRoutes.js';
+import { localDate } from '../../shared/calc.js';
 
 let app, A, t1, t2;
 const H = (t) => ({ Authorization: `Bearer ${t}` });
@@ -116,7 +117,7 @@ test('plans d\'entretien : calcul des échéances et mise à jour automatique', 
   let items = (await request(app).get('/api/entretien/plans').set(A)).body.items;
   assert.equal(items[0].statut, 'en_retard'); assert.equal(items[0].prochainKm, 10000);
   // une nouvelle vidange remet le plan à jour (km compteur = 12000)
-  await request(app).post('/api/entretien').set(A).send({ truck: t1, date: new Date().toISOString().slice(0, 10), categorie: 'vidange', kmCompteur: 12000, montant: 900 });
+  await request(app).post('/api/entretien').set(A).send({ truck: t1, date: localDate(), categorie: 'vidange', kmCompteur: 12000, montant: 900 });
   items = (await request(app).get('/api/entretien/plans').set(A)).body.items;
   assert.equal(items[0].dernierKm, 12000); assert.equal(items[0].statut, 'ok'); assert.equal(items[0].kmRestants, 5000);
   assert.equal((await request(app).put(`/api/entretien/plans/${items[0].id}`).set(A).send({ truck: t1, libelle: 'Vidange', categorie: 'vidange', intervalleKm: 1000, intervalleJours: 0, dernierKm: 11200, dernierDate: '' })).status, 200);

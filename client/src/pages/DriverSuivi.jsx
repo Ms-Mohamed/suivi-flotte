@@ -1,4 +1,5 @@
 // Bureau : tableau de bord du jour des chauffeurs — une carte par chauffeur ; un clic ouvre sa page complète (DriverDay.jsx).
+import { localDate } from '../../../shared/calc.js';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useOnDriverActivity } from '../DriverActivity.jsx';
 import { useNavigate } from 'react-router-dom';
@@ -17,7 +18,7 @@ const ETAT = {
   en_service: ['pos', L('On duty', 'En service')], actif: ['pos', L('Active', 'Actif')],
   termine: ['', L('Shift ended', 'Service terminé')], absent: ['warn', L('No news today', 'Aucune nouvelle')],
 };
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => localDate();
 const shiftDay = (iso, delta) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + delta); return d.toISOString().slice(0, 10); };
 const initials = (n = '') => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
 const km = (v) => Math.round(v || 0).toLocaleString('fr-FR');

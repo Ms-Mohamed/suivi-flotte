@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { requireRole } from '../auth.js';
 import { Operation, User, getSettings } from '../models.js';
-import { CODE_GAZOLE } from '../../../shared/calc.js';
+import { localTime, CODE_GAZOLE } from '../../../shared/calc.js';
 import { r2 } from '../../../shared/doc.js';
 import { wrap, httpError, isId, today, zDateOpt, zIdOpt, zMoney, zText } from './util.js';
 import { DriverLog, Employe, Mission } from './models.js';
@@ -15,7 +15,7 @@ export const LOG_TYPES = { debut: 'Début de service', fin: 'Fin de service', co
 const MAX_PHOTOS = 10;
 const MAX_DATA_KEYS = 30;
 const CANCEL_WINDOW_MS = 10 * 60 * 1000;   // le chauffeur peut annuler un envoi fait par erreur pendant 10 minutes (tant que le bureau ne l'a pas validé)
-const nowHM = () => new Date().toISOString().slice(11, 16);
+const nowHM = () => localTime();
 
 const logBody = z.object({
   type: z.enum(Object.keys(LOG_TYPES)), truck: zIdOpt, remorque: zText(40), mission: zIdOpt, date: zDateOpt, heure: z.string().regex(/^(\d{2}:\d{2})?$/).default(''),
@@ -107,7 +107,12 @@ export function mountDriverApp(r) {
   }));
   r.get('/driver/logs', wrap(async (req, res) => {
     const emp = await driverOf(req);
-    res.json({ items: (await DriverLog.find({ employe: emp._id }).populate('truck', 'immatriculation').sort({ date: -1, createdAt: -1 }).limit(100).lean()).map(publicLog) });
+    const lire = (filtre) => DriverLog.find({ employe: emp._id, ...filtre }).populate('truck', 'immatriculation').sort({ date: -1, createdAt: -1 });
+    const recents = await lire({}).limit(100).lean();
+    // Les frais des dossiers ouverts sont toujours complets : le téléphone en déduit « Dépensé » et « Reste » de l'avance.
+    const ouverts = (await Mission.find({ statut: { $in: ['planifiee', 'en_cours'] }, 'trajets.chauffeur': emp._id }, { _id: 1 }).lean()).map((m) => m._id);
+    const frais = await lire({ action: 'frais', mission: { $in: ouverts }, _id: { $nin: recents.map((l) => l._id) } }).lean();
+    res.json({ items: [...recents, ...frais].map(publicLog) });
   }));
   r.post('/driver/logs/:id/photos', rawUpload, wrap(async (req, res) => {
     const emp = await driverOf(req);

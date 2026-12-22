@@ -41,6 +41,7 @@ export const Mission = make('Mission', {
   sousTraitant: ref('SousTraitant', { default: null, index: true }), vehiculeST: ref('VehiculeST', { default: null }), modeST: { type: String, enum: ['tonnage', 'forfait'], default: 'tonnage' }, prixUnitaireST: money, coutST: money,
   charges: [{ _id: false, code: str(), montant: money, note: str() }],
   totalHT: money, totalTTC: money, coutTotal: money,
+  montantFacture: { type: Number, default: null },   // HT réellement facturé (facture émise, avoirs déduits) ; null = pas encore facturé
   facture: ref('Facture', { default: null, index: true }), observation: str(),
   // Dossier : trajets (déplacements A → B), frais du dossier, documents joints, coûts gasoil/péage/AdBlue rattachés, historique des modifications
   trajets: [{ truck: ref('Truck', { default: null }), chauffeur: ref('Employe', { default: null }), remorque: str(), depart: str(), arrivee: str(), dateDepart: day, dateArrivee: day,

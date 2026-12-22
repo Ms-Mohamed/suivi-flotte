@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { requireRole } from '../auth.js';
-import { r2 } from '../../../shared/doc.js';
+import { r2, revenuDossier } from '../../../shared/doc.js';
 import { mountCrud } from './crud.js';
 import { wrap, httpError, today, zDate, zId, zIdOpt, zMoney, zAmount, zText, zMode } from './util.js';
 import { SousTraitant, VehiculeST, Mission, PaiementST, Caisse } from './models.js';
@@ -32,7 +32,7 @@ export function mountSousTraitance(r) {
     if (req.query.from || req.query.to) { q.dateMission = {}; if (req.query.from) q.dateMission.$gte = req.query.from; if (req.query.to) q.dateMission.$lte = req.query.to; }
     const ms = await Mission.find(q).populate('client', 'nom').populate('sousTraitant', 'nom').populate('vehiculeST', 'immatriculation').sort({ dateMission: -1 }).lean();
     const paid = await paidByMission(ms.map((m) => m._id));
-    const items = ms.map((m) => ({ id: String(m._id), ref: m.ref, date: m.dateMission, client: m.client?.nom || '', sousTraitant: m.sousTraitant?.nom || '', vehicule: m.vehiculeST?.immatriculation || '', trajet: `${m.villeCharge} → ${m.villeDecharge}`, tonnage: m.tonnage, revenu: m.totalHT, cout: m.coutST, marge: r2(m.totalHT - m.coutST - m.charges.reduce((s, c) => s + c.montant, 0)), paye: r2(paid.get(String(m._id)) || 0), reste: r2(m.coutST - (paid.get(String(m._id)) || 0)), statut: m.statut }));
+    const items = ms.map((m) => ({ id: String(m._id), ref: m.ref, date: m.dateMission, client: m.client?.nom || '', sousTraitant: m.sousTraitant?.nom || '', vehicule: m.vehiculeST?.immatriculation || '', trajet: `${m.villeCharge} → ${m.villeDecharge}`, tonnage: m.tonnage, revenu: revenuDossier(m), cout: m.coutST, marge: r2(revenuDossier(m) - m.coutST - m.charges.reduce((s, c) => s + c.montant, 0)), paye: r2(paid.get(String(m._id)) || 0), reste: r2(m.coutST - (paid.get(String(m._id)) || 0)), statut: m.statut }));
     const s = (k) => r2(items.reduce((a, x) => a + x[k], 0));
     res.json({ items, totaux: { nb: items.length, tonnage: s('tonnage'), revenu: s('revenu'), cout: s('cout'), marge: s('marge'), paye: s('paye'), reste: s('reste') } });
   }));

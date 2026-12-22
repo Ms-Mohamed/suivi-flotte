@@ -80,6 +80,13 @@ export function calcEntry(entry = {}, settings = {}) {
 export const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const prevMonth = (m) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 2, 1)); return d.toISOString().slice(0, 7); };
 export const addMonths = (m, n) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1 + n, 1)).toISOString().slice(0, 7); };
-/** Date du jour AAAA-MM-JJ dans le fuseau local (TZ du serveur, navigateur côté client) — pas en UTC : à 00h30 au Maroc, c'est déjà le lendemain. */
-export const localDate = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+/** Fuseau du jour courant : celui du navigateur côté client ; côté serveur celui de l'entreprise (l'hébergeur tourne en UTC, où le jour change une heure trop tard). */
+const FUSEAU = typeof window === 'undefined' ? globalThis.process?.env?.APP_TZ || 'Africa/Casablanca' : undefined;
+/** Date du jour AAAA-MM-JJ, jamais en UTC : à 00h30 au Maroc, c'est déjà le lendemain. */
+export const localDate = (d = new Date()) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: FUSEAU, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
+};
+/** Heure courante HH:MM dans le même fuseau que localDate. */
+export const localTime = (d = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: FUSEAU, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
 export const currentMonth = () => localDate().slice(0, 7);
