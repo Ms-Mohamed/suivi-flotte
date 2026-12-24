@@ -1,7 +1,7 @@
 // Paie des chauffeurs : jours Maroc / étranger. Fonctions pures, sans base de données.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { joursChauffeur, montantJours, zoneTrajet } from '../../shared/salaire.js';
+import { joursChauffeur, montantJours, zoneTrajet, typeTrajet, typeChauffeur } from '../../shared/salaire.js';
 import { calcBulletin, PAIE_DEFAUTS } from '../src/biz/rh.js';
 
 const E = 'emp1', AUJ = '2026-12-21';
@@ -33,6 +33,21 @@ test('a Tanger entry sent after boarding does not bring the driver back to Moroc
   assert.equal(zones(calc([m], [bateau('2026-12-02', 'Export'), log('2026-12-02', 'rapport', { lieu: 'Tanger Med' }, { heure: '18:00' })])), 'MEEEE');
 });
 
+test('a ferry ticket sent with the port arrival counts like the old ferry entry', () => {
+  const m = dossier({}, { arrivee: 'Berlin', dateArrivee: '2026-12-08' });
+  const port = (date, sens, port) => log(date, 'port', { sens, port, bateau: true });
+  assert.equal(zones(calc([m], [port('2026-12-03', 'Export', 'Tanger Med'), log('2026-12-04', 'douane_dep', { douane: 'Tanger Med' }), port('2026-12-07', 'Import', 'Algeciras')])), 'MMEEEEEM');
+});
+
+test('phone without port question: the crossing and the evening cities are enough for the pay', () => {
+  const m = dossier({}, { arrivee: 'Berlin', dateArrivee: '2026-12-08' });
+  const nuit = (date, lieu, pays) => log(date, 'rapport', { lieu, pays }, { heure: '20:00' });
+  // Billet du bateau non photographié : la traversée est quand même signalée.
+  assert.equal(zones(calc([m], [log('2026-12-03', 'port', { sens: 'Export', port: 'Tanger Med', bateau: true }), log('2026-12-04', 'douane_dep', { sens: 'Export' }), log('2026-12-07', 'port', { sens: 'Import', port: 'Algeciras', bateau: true }), log('2026-12-08', 'douane_dep', { sens: 'Import' })])), 'MMEEEEEM');
+  // Arrivées au port oubliées : les villes du soir suffisent.
+  assert.equal(zones(calc([m], [nuit('2026-12-01', 'Casablanca', 'Maroc'), nuit('2026-12-02', 'Tanger', 'Maroc'), nuit('2026-12-03', 'Madrid', 'Étranger'), nuit('2026-12-07', 'Lyon', 'Étranger'), nuit('2026-12-08', 'Tanger', 'Maroc')])).slice(0, 7), 'MMEEEEE');
+});
+
 test('without ferry entry, an international trip is abroad except days seen in Morocco', () => {
   const m = dossier({}, { arrivee: 'Berlin', dateArrivee: '2026-12-04' });
   assert.equal(zones(calc([m], [log('2026-12-01', '', { lieu: 'Tanger Med' })])), 'MEEE');
@@ -60,6 +75,22 @@ test('the office can change, cancel or add a day', () => {
   const j = calc([m], [], [{ date: '2026-12-01', zone: 'aucun' }, { date: '2026-12-02', zone: 'etranger' }, { date: '2026-12-09', zone: 'maroc' }]);
   assert.equal(zones(j), '-EMM');
   assert.deepEqual([montantJours(j).maroc, montantJours(j).etranger], [2, 1]);
+});
+
+test('a night in a Moroccan city counts as a day in Morocco', () => {
+  const m = dossier({}, { arrivee: 'Berlin', dateArrivee: '2026-12-03' });
+  assert.equal(zones(calc([m], [log('2026-12-01', 'rapport', { lieu: 'Fès', pays: 'Maroc' })])), 'MEE');
+});
+
+test('driver type: chosen by the office, otherwise read from the cities', () => {
+  assert.equal(typeTrajet({ depart: 'Casablanca', arrivee: 'Tanger Med' }), 'maroc');
+  assert.equal(typeTrajet({ depart: 'Tanger', arrivee: 'Madrid' }), 'mixte');
+  assert.equal(typeTrajet({ depart: 'Madrid', arrivee: 'Paris' }), 'etranger');
+  assert.equal(typeTrajet({ depart: 'Tanger', arrivee: 'Madrid', zone: 'maroc' }), 'maroc');
+  assert.equal(typeTrajet({}), 'mixte', 'unknown cities: the phone shows every question');
+  assert.equal(typeChauffeur([{ zone: 'maroc' }, { zone: 'etranger' }]), 'mixte');
+  assert.equal(typeChauffeur([{ zone: 'maroc' }, { zone: 'maroc' }]), 'maroc');
+  assert.equal(zoneTrajet({ depart: 'Tanger', arrivee: 'Fès', zone: 'mixte' }), 'etranger', 'both: paid abroad except the days seen in Morocco');
 });
 
 test('zone from the cities, unless the office chose it', () => {

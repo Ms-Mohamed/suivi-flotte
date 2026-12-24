@@ -2,6 +2,7 @@
 import { Truck, Entry, Operation, getSettings } from '../models.js';
 import { PLAN, montantBase, isOpsMonth, OPS_CODES, addMonths, localDate } from '../../../shared/calc.js';
 import { r2 } from '../../../shared/doc.js';
+import { ACTIONS_DEPENSE, estDepense } from '../../../shared/depense.js';
 import { Achat, Bulletin, Caisse, Depense, DriverLog, Employe, Mission, Panne, TmsaAction } from './models.js';
 import { deplacementsDuMois } from './salaireChauffeur.js';
 import { DEPENSE_CHAUFFEUR, panneDejaComptee } from './coutsCamion.js';
@@ -54,7 +55,7 @@ export function assemblerCouts({ trucks = [], entries = [], ops = [], depenses =
     ...charges.filter((o) => !o.meta?.missionId).map((o) => ({ source: o.kind === 'entretien' ? 'maintenance' : o.kind === 'plein' ? 'gasoil' : 'operation', categorie: codeCategorie(o.code), date: o.date, libelle: plaque(o.truck), detail: o.meta?.description || o.note || COMPTES.get(o.code), montant: o.montant })),
     ...depenses.map((d) => ({ source: 'depense', categorie: DEPENSE_CATEGORIE[d.categorie] || (d.truck ? 'trucks' : 'office'), date: d.date, libelle: [plaque(d.truck), d.libelle].filter(Boolean).join(' — '), detail: d.categorie, montant: d.montant })),
     ...missions.filter((m) => !['annulee', 'brouillon'].includes(m.statut)).flatMap(lignesDossier),
-    ...logs.filter((l) => l.action === 'frais' && l.valide && !l.data?.imputeDossier).map((l) => ({ source: 'chauffeur', categorie: 'deplacement', date: l.date, libelle: l.employe?.nom || '', detail: [l.data?.genre, l.note].filter(Boolean).join(' — '), montant: enMad(l, taux) })),
+    ...logs.filter((l) => estDepense(l) && l.valide && !l.data?.imputeDossier).map((l) => ({ source: 'chauffeur', categorie: 'deplacement', date: l.date, libelle: l.employe?.nom || '', detail: [l.data?.genre || (l.action === 'deplacement' ? `Déplacement ${l.data?.de || ''} → ${l.data?.vers || ''}` : ''), l.note].filter(Boolean).join(' — '), montant: enMad(l, taux) })),
     ...bulletins.map((b) => ({ source: 'paie', categorie: 'salary', date: b.periode, libelle: b.employe?.nom || '', detail: b.statut === 'brouillon' ? 'Bulletin non validé' : 'Bulletin de paie', montant: r2(b.brut + (b.indemnites || 0)) })),
     ...joursPaie.filter((j) => !moisSalairesFiche.has(j.date)).map((j) => ({ source: 'jours', categorie: 'salary', ...j })),
     ...achats.filter((a) => a.statut === 'validee' && !achatsImportes.has(String(a._id))).map((a) => ({ source: 'achat', categorie: 'achats', date: a.date, libelle: [a.numero, a.fournisseur?.nom].filter(Boolean).join(' — '), detail: (a.lignes || []).map((l) => l.designation).filter(Boolean).slice(0, 3).join(', '), montant: a.totalHT })),
@@ -66,7 +67,7 @@ export function assemblerCouts({ trucks = [], entries = [], ops = [], depenses =
   const retenues = toutes.filter((l) => l.montant > 0 && dansPeriode(l.date)).sort((a, b) => b.date.localeCompare(a.date));
   const lignes = Object.fromEntries(CATEGORIES_COUTS.map((c) => [c, retenues.filter((l) => l.categorie === c)]));
   const somme = (list) => r2(list.reduce((s, l) => s + l.montant, 0));
-  const attente = logs.filter((l) => !l.valide && (l.action === 'frais' || l.type === 'plein') && l.montant > 0 && dansPeriode(l.date));
+  const attente = logs.filter((l) => !l.valide && (estDepense(l) || l.type === 'plein') && l.montant > 0 && dansPeriode(l.date));
   return { totals: { ...Object.fromEntries(CATEGORIES_COUTS.map((c) => [c, somme(lignes[c])])), total: somme(retenues) }, lignes, attente: { nb: attente.length, montant: r2(attente.reduce((s, l) => s + enMad(l, taux), 0)) } };
 }
 
@@ -99,7 +100,7 @@ export async function coutsGlobaux({ from, to, months }) {
     Bulletin.find({ periode: mois }).populate('employe', 'nom').lean(), Achat.find({ statut: 'validee', date: jour }).populate('fournisseur', 'nom').lean(),
     Panne.find({ date: jour, cout: { $gt: 0 } }).lean(), TmsaAction.find({ date: jour, cout: { $gt: 0 } }).populate('mission', 'ref').lean(),
     Caisse.find({ date: jour, sens: 'sortie', source: 'manuel' }).lean(),
-    DriverLog.find({ date: jour, montant: { $gt: 0 }, $or: [{ type: 'plein' }, { action: 'frais' }] }, { photos: 0 }).populate('employe', 'nom').lean(), getSettings(),
+    DriverLog.find({ date: jour, montant: { $gt: 0 }, $or: [{ type: 'plein' }, { action: { $in: ACTIONS_DEPENSE } }] }, { photos: 0 }).populate('employe', 'nom').lean(), getSettings(),
   ]);
   const passes = months.filter((m) => m <= localDate().slice(0, 7));
   const joursPaie = await joursSansBulletin(passes.slice(-MOIS_MAX_JOURS), bulletins, { from, to });

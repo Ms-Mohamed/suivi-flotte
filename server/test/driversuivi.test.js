@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { boot, close } from './helpers.js';
+import { Mission } from '../src/biz/models.js';
 import { localDate } from '../../shared/calc.js';
 
 const tmp = path.join(os.tmpdir(), `sf-driversuivi-${Date.now()}`);
@@ -72,4 +73,21 @@ test('office controls: validation is signed and dated, comments are signed, cann
   ok(await post(`driver-logs/${log._id}/valider`, {}));
   const l = ok(await get(`driver-logs?employe=${emp}`)).items.find((x) => x._id === log._id);
   assert.equal(l.valide, true); assert.ok(l.validation.par && l.validation.at); assert.equal(l.commentaires.length, 1);
+});
+
+test('a déplacement price is an expense: no truck, waits for the office, then refunded through the dossier once', async () => {
+  const avant = (await Mission.findById(dossier._id).lean()).trajets[0].depensesChauffeur || 0;
+  const suivi = async () => ok(await get('driver-suivi')).items.find((x) => x.employe._id === emp);
+  const s0 = await suivi();
+  const log = ok(await post('driver/logs', { type: 'evenement', action: 'deplacement', montant: 120, clientId: 'c-dep', data: { etape: 'depart', but: 'Je rentre chez moi', de: 'Tanger', vers: 'Fès', moyen: 'Bus / train', devise: 'dh', dossier: dossier.ref } }, D), 201);
+  assert.equal(log.truck, null, 'he travels without the truck'); assert.ok(!log.mission);
+  const s1 = await suivi(); assert.equal(s1.frais - s0.frais, 120); assert.equal(s1.aValider - s0.aValider, 1);
+  ok(await post(`driver-logs/${log._id}/valider`, {}));
+  assert.equal((await Mission.findById(dossier._id).lean()).trajets[0].depensesChauffeur - avant, 120);
+  assert.equal((await post(`driver-logs/${log._id}/valider`, {})).status, 409);
+  const autre = ok(await post('driver/logs', { type: 'evenement', action: 'deplacement', montant: 50, data: { etape: 'depart', dossier: 'D-1999-999' } }, D), 201);
+  ok(await post(`driver-logs/${autre._id}/valider`, {}));
+  assert.equal((await Mission.findById(dossier._id).lean()).trajets[0].depensesChauffeur - avant, 120, 'an unknown dossier changes nothing');
+  const libre = ok(await post('driver/logs', { type: 'evenement', action: 'deplacement', montant: 0, data: { etape: 'depart', devise: 'dh', dossier: dossier.ref } }, D), 201);
+  assert.equal((await suivi()).aValider, s0.aValider, 'a free trip has nothing to validate'); assert.ok(libre._id);
 });

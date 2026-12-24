@@ -4,7 +4,7 @@ import { Truck, Operation, getSettings } from '../models.js';
 import { PLAN } from '../../../shared/calc.js';
 import { calcDoc, calcMission, kmFactures, revenuDossier, statutReglement, r2 } from '../../../shared/doc.js';
 import { DEVISES, lignesFactureDossiers, referenceDossiers } from '../../../shared/facture.js';
-import { ZONES } from '../../../shared/salaire.js';
+import { TYPES_CHAUFFEUR } from '../../../shared/salaire.js';
 import { mountCrud } from './crud.js';
 import { syncMission, majRevenusFacture } from './revenuDossier.js';
 export { syncMission };
@@ -60,7 +60,7 @@ export async function checkCaisse(req, sortie, exclude = null) {
 export const FRAIS_DOSSIER = { parking: 'Parking', telephone: 'Téléphone', ma: 'MA', cmr: 'CMR', tryptique: 'Triptyque', autre: 'Autre' };
 const trajetBody = z.object({
   truck: zIdOpt, chauffeur: zIdOpt, remorque: zText(40), depart: zText(80), arrivee: zText(80), dateDepart: zDateOpt, dateArrivee: zDateOpt,
-  kmCamion: zMoney, kmClient: zMoney, avance: zMoney, avanceMode: zMode.default('especes'), depensesChauffeur: zMoney, note: zText(300), zone: z.enum(['', ...ZONES]).default(''),
+  kmCamion: zMoney, kmClient: zMoney, avance: zMoney, avanceMode: zMode.default('especes'), depensesChauffeur: zMoney, note: zText(300), zone: z.enum(['', ...TYPES_CHAUFFEUR]).default(''),
 });
 /** Numéro de dossier : D-AAAA-NNN. */
 // Compteur propre aux dossiers (le compteur « D-année » appartient aux devis).

@@ -4,12 +4,14 @@ import { requireRole } from '../auth.js';
 import { Operation, User, getSettings } from '../models.js';
 import { localTime, CODE_GAZOLE } from '../../../shared/calc.js';
 import { r2 } from '../../../shared/doc.js';
+import { typeChauffeur } from '../../../shared/salaire.js';
+import { estDepense } from '../../../shared/depense.js';
 import { wrap, httpError, isId, today, zDateOpt, zIdOpt, zMoney, zText } from './util.js';
 import { DriverLog, Employe, Mission } from './models.js';
 import { rawUpload, storeUpload, sendStored, removeStored } from './files.js';
 import { dayRange } from './dossiers.js';
 import { paieDuTelephone } from './salaireChauffeur.js';
-import { openPanneFromSos, startMissionFromLog, addExpenseToMission } from './driverLinks.js';
+import { openPanneFromSos, startMissionFromLog, addExpenseToMission, arriveeNationale, annulerArriveeNationale } from './driverLinks.js';
 
 export const LOG_TYPES = { debut: 'Début de service', fin: 'Fin de service', controle: 'Contrôle camion / remorque', plein: 'Plein gasoil / AdBlue', document: 'Document (CMR, chargement…)', evenement: 'Événement (passation, urgence, frais, message…)' };
 const MAX_PHOTOS = 10;
@@ -54,7 +56,7 @@ const publicLog = (l) => ({ ...l, photos: (l.photos || []).map(({ chemin, ...p }
 const legDriver = (t) => String(t.chauffeur?._id ?? t.chauffeur ?? '');
 /**
  * Vue d'un dossier pour un chauffeur : ses tronçons, leur rang parmi tous les tronçons du dossier (« 1/2 »),
- * l'avance qui lui est remise et — pour la passation — qui conduit les autres tronçons (nom, téléphone, camion).
+ * son type (national, international, les deux : le téléphone n'affiche que les questions utiles), l'avance qui lui est remise et — pour la passation — qui conduit les autres tronçons (nom, téléphone, camion).
  */
 export function driverView(m, empId) {
   const mine = [], autres = []; let avance = 0, leg = 0;
@@ -65,7 +67,7 @@ export function driverView(m, empId) {
       mine.push({ depart: t.depart, arrivee: t.arrivee, dateDepart: t.dateDepart, dateArrivee: t.dateArrivee, truck: t.truck, remorque: t.remorque || '' });
     } else autres.push({ leg: i + 1, depart: t.depart, arrivee: t.arrivee, dateDepart: t.dateDepart, chauffeur: t.chauffeur?.nom || '', tel: t.chauffeur?.telephone || '', truck: t.truck?.immatriculation || '' });
   });
-  return { _id: m._id, ref: m.ref, client: m.client?.nom || '', statut: m.statut, leg, legs: m.trajets.length, avance, trajets: mine, autres };
+  return { _id: m._id, ref: m.ref, client: m.client?.nom || '', statut: m.statut, leg, legs: m.trajets.length, type: typeChauffeur(m.trajets.filter((t) => legDriver(t) === String(empId))), avance, trajets: mine, autres };
 }
 
 export function mountDriverApp(r) {
@@ -94,9 +96,9 @@ export function mountDriverApp(r) {
     const known = await already();
     if (known) return res.status(200).json(publicLog(known));
     try {
-      const log = await DriverLog.create({ ...b, employe: emp._id, user: req.user._id, truck: b.truck || emp.truck?._id || null, date: b.date || today(), heure: b.heure || nowHM() });
+      const log = await DriverLog.create({ ...b, employe: emp._id, user: req.user._id, truck: b.truck || (b.action === 'deplacement' ? null : emp.truck?._id) || null, date: b.date || today(), heure: b.heure || nowHM() });
       // Liens avec le reste du projet : un échec ici ne doit jamais faire perdre le relevé au chauffeur (il est déjà enregistré).
-      for (const link of [() => openPanneFromSos(log, emp), () => startMissionFromLog(log)]) {
+      for (const link of [() => openPanneFromSos(log, emp), () => startMissionFromLog(log), () => arriveeNationale(log)]) {
         try { await link(); } catch (err) { console.error('[driver-link]', err.message); }
       }
       res.status(201).json(publicLog(log.toObject()));
@@ -110,8 +112,8 @@ export function mountDriverApp(r) {
     const lire = (filtre) => DriverLog.find({ employe: emp._id, ...filtre }).populate('truck', 'immatriculation').sort({ date: -1, createdAt: -1 });
     const recents = await lire({}).limit(100).lean();
     // Les frais des dossiers ouverts sont toujours complets : le téléphone en déduit « Dépensé » et « Reste » de l'avance.
-    const ouverts = (await Mission.find({ statut: { $in: ['planifiee', 'en_cours'] }, 'trajets.chauffeur': emp._id }, { _id: 1 }).lean()).map((m) => m._id);
-    const frais = await lire({ action: 'frais', mission: { $in: ouverts }, _id: { $nin: recents.map((l) => l._id) } }).lean();
+    const ouverts = (await Mission.find({ statut: { $in: ['planifiee', 'en_cours'] }, 'trajets.chauffeur': emp._id }, { ref: 1 }).lean());
+    const frais = await lire({ $or: [{ action: 'frais', mission: { $in: ouverts.map((m) => m._id) } }, { action: 'deplacement', 'data.dossier': { $in: ouverts.map((m) => m.ref) } }], _id: { $nin: recents.map((l) => l._id) } }).lean();
     res.json({ items: [...recents, ...frais].map(publicLog) });
   }));
   r.post('/driver/logs/:id/photos', rawUpload, wrap(async (req, res) => {
@@ -134,6 +136,7 @@ export function mountDriverApp(r) {
     if (log.valide) throw httpError(409, 'Déjà validé par le bureau : appelez-le pour le corriger');
     if (Date.now() - new Date(log.createdAt).getTime() > CANCEL_WINDOW_MS) throw httpError(409, 'Trop tard pour annuler (plus de 10 minutes) : appelez le bureau');
     for (const p of log.photos) await removeStored(p);
+    await annulerArriveeNationale(log);
     await log.deleteOne();
     res.json({ ok: true });
   }));
@@ -186,8 +189,9 @@ export function mountDriverApp(r) {
       const kms = mine.map((l) => l.km).filter((k) => k > 0);
       const dossiers = missions.filter((m) => m.trajets.some((t) => String(t.chauffeur) === String(e._id)));
       const avance = dossiers.reduce((s, m) => s + m.trajets.filter((t) => String(t.chauffeur) === String(e._id)).reduce((a, t) => a + (t.avance || 0), 0), 0);
-      const frais = ev('frais').reduce((s, l) => s + (l.data?.montantMad || (String(l.data?.devise).toLowerCase() === 'eur' ? 0 : l.montant) || 0), 0);
-      const fraisEur = ev('frais').filter((l) => String(l.data?.devise).toLowerCase() === 'eur' && !l.data?.montantMad).reduce((s, l) => s + l.montant, 0);
+      const depenses = mine.filter((l) => l.type === 'evenement' && estDepense(l));
+      const frais = depenses.reduce((s, l) => s + (l.data?.montantMad || (String(l.data?.devise).toLowerCase() === 'eur' ? 0 : l.montant) || 0), 0);
+      const fraisEur = depenses.filter((l) => String(l.data?.devise).toLowerCase() === 'eur' && !l.data?.montantMad).reduce((s, l) => s + l.montant, 0);
       const last = mine[mine.length - 1];
       return {
         employe: { _id: e._id, nom: e.nom, telephone: e.telephone || '' }, truck: mine.find((l) => l.truck)?.truck?.immatriculation || e.truck?.immatriculation || '',
@@ -195,7 +199,7 @@ export function mountDriverApp(r) {
         etat: fin ? 'termine' : debut ? 'en_service' : mine.length ? 'actif' : 'absent',
         debutHeure: debut?.heure || '', finHeure: fin?.heure || '', kmDebut: debut?.km || 0, kmDernier: kms.length ? Math.max(...kms) : 0,
         litres: r2(mine.filter((l) => l.type === 'plein' && l.produit === 'diesel').reduce((s, l) => s + l.litres, 0)),
-        pleins: mine.filter((l) => l.type === 'plein').length, aValider: mine.filter((l) => !l.valide && (l.type === 'plein' || (l.type === 'evenement' && l.action === 'frais'))).length,
+        pleins: mine.filter((l) => l.type === 'plein').length, aValider: mine.filter((l) => !l.valide && (l.type === 'plein' || (l.type === 'evenement' && estDepense(l)))).length,
         frais: r2(frais), fraisEur: r2(fraisEur), avance: r2(avance), reste: r2(avance - frais), photos: mine.reduce((s, l) => s + (l.photos?.length || 0), 0),
         urgences: ev('sos').map((l) => ({ _id: l._id, heure: l.heure, genre: l.data?.genre || '', roule: l.data?.roule !== false, note: l.note || '', panne: l.data?.panneId || '' })),
         messages: ev('message').map((l) => ({ heure: l.heure, texte: l.note || l.data?.texte || '' })), releves: mine.length,
@@ -256,7 +260,7 @@ export function mountDriverApp(r) {
       });
       log.operation = op._id;
     }
-    if (log.type === 'evenement' && log.action === 'frais') await addExpenseToMission(log);
+    if (log.type === 'evenement' && estDepense(log)) await addExpenseToMission(log);
     log.valide = true; log.validation = { at: new Date(), par: req.user.nom || req.user.email }; await log.save();
     res.json({ ok: true, operation: log.operation });
   }));

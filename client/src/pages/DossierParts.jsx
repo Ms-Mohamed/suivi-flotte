@@ -4,9 +4,11 @@ import { Plus, Trash2 } from 'lucide-react';
 import { NumInput } from '../components.jsx';
 import { RefSelect, REFS, idOf, useOptions } from '../crud.jsx';
 import { L } from '../format.js';
-import { zoneTrajet } from '../../../shared/salaire.js';
+import { typeTrajet } from '../../../shared/salaire.js';
 
 export const ZONE_LABEL = { maroc: L('Morocco', 'Maroc'), etranger: L('Abroad', 'Étranger') };
+/** Type de chauffeur du trajet : règle les questions posées sur son téléphone et la paie par jour. */
+const TYPE_LABEL = { maroc: L('National', 'National'), etranger: L('International', 'International'), mixte: L('Both (Morocco, then abroad)', 'Les deux (Maroc puis étranger)') };
 
 export const FRAIS_CATS = [['parking', 'Parking'], ['telephone', L('Telephone', 'Téléphone')], ['ma', 'MA'], ['cmr', 'CMR'], ['tryptique', L('Tryptic', 'Triptyque')], ['autre', L('Other', 'Autre')]];
 export const FRAIS_LABEL = Object.fromEntries(FRAIS_CATS);
@@ -50,13 +52,13 @@ export function TripsEditor({ value, onChange, sub = false }) {
           <div className="trip-card-head"><strong>{L('Trip', 'Trajet')} {i + 1}</strong><button type="button" className="icon-btn danger" aria-label={L('Remove trip', 'Retirer le trajet')} onClick={() => onChange(list.filter((_, j) => j !== i))}><Trash2 size={16} /></button></div>
           <div className="trip-grid">
             <Field label={L('Loading (from A)', 'Chargement (départ A)')}><input value={t.depart} onChange={(e) => upd(i, 'depart', e.target.value)} /></Field>
-            <Field label={L('Unloading (to B)', 'Déchargement (arrivée B)')}><input value={t.arrivee} onChange={(e) => upd(i, 'arrivee', e.target.value)} /></Field>
+            <Field label={L('Unloading (to B)', 'Déchargement (arrivée B)')}><input value={t.arrivee} placeholder={!sub && t.zone === 'maroc' ? L('Tanger Med, set when the driver arrives', 'Tanger Med, mis à l’arrivée du chauffeur') : ''} onChange={(e) => upd(i, 'arrivee', e.target.value)} /></Field>
             <Field label={L('Loading / departure date', 'Date de chargement / départ')}><input type="date" value={t.dateDepart} onChange={(e) => upd(i, 'dateDepart', e.target.value)} /></Field>
             <Field label={L('Unloading / arrival date', 'Date de déchargement / arrivée')}><input type="date" value={t.dateArrivee} onChange={(e) => upd(i, 'dateArrivee', e.target.value)} /></Field>
             {!sub && <>
               <Field label={L('Truck', 'Camion')}><RefSelect url={REFS.trucks.url} label={REFS.trucks.label} value={t.truck} onChange={(v) => pickTruck(i, v)} empty="—" /></Field>
               <Field label={L('Driver', 'Chauffeur')}><RefSelect url={REFS.chauffeurs.url} label={REFS.chauffeurs.label} value={t.chauffeur} onChange={(v) => upd(i, 'chauffeur', v)} empty="—" /></Field>
-              <Field label={L('Driver paid for', 'Chauffeur payé pour')}><select value={t.zone || ''} onChange={(e) => upd(i, 'zone', e.target.value)}><option value="">{`${L('Automatic', 'Automatique')} (${ZONE_LABEL[zoneTrajet({ ...t, zone: '' })]})`}</option>{Object.entries(ZONE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+              <Field label={L('Driver type', 'Type de chauffeur')}><select value={t.zone || ''} onChange={(e) => upd(i, 'zone', e.target.value)}><option value="">{`${L('Automatic', 'Automatique')} : ${TYPE_LABEL[typeTrajet({ ...t, zone: '' })]}`}</option>{Object.entries(TYPE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
               <Field label={L('Trailer', 'Remorque')}><input value={t.remorque} onChange={(e) => upd(i, 'remorque', e.target.value)} /></Field>
               <Field label="km camion"><NumInput value={t.kmCamion} onChange={(v) => upd(i, 'kmCamion', v)} suffix="km" aria-label="km camion" /></Field>
             </>}

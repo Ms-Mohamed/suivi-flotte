@@ -7,8 +7,9 @@ import { api } from '../api.js';
 import { Kpi, Spinner, useToast } from '../components.jsx';
 import { Pill } from '../crud.jsx';
 import { n2, fmtDate, fmtDateTime, L } from '../format.js';
-import { CATS, countByCat, describeLog, filterLogs } from './driverDescribe.js';
+import { CATS, countByCat, describeLog, filterLogs, photoLabel } from './driverDescribe.js';
 import { photoKey, usePhotos } from './driverPhotos.js';
+import { estDepense } from '../../../shared/depense.js';
 
 const ICONS = { Route, Fuel, Wallet, ClipboardCheck, FileText, Siren, MessageSquare };
 import { useOnDriverActivity } from '../DriverActivity.jsx';
@@ -46,13 +47,13 @@ function Entry({ l, m, urls, canWrite, onValidate, onComment, onPhoto, busy }) {
           <div><div className="dd-time"><Clock size={13} /> {l.heure || '—'}</div><h3>{m.title}</h3></div>
           <div className="dd-pills">
             {l.mission?.ref && <Link className="pill info" to={`/dossier/${l.mission._id}`}>{l.mission.ref}</Link>}
-            {l.valide ? <Pill tone="pos"><Check size={12} /> {m.needsValidation || l.type === 'plein' || l.action === 'frais' ? L('Validated', 'Validé') : L('Checked', 'Vu')}{l.validation?.par ? ` · ${l.validation.par}` : ''}</Pill> : m.needsValidation ? <Pill tone="warn">{L('To validate', 'À valider')}</Pill> : <Pill>{L('Received', 'Reçu')}</Pill>}
+            {l.valide ? <Pill tone="pos"><Check size={12} /> {m.needsValidation || l.type === 'plein' || estDepense(l) ? L('Validated', 'Validé') : L('Checked', 'Vu')}{l.validation?.par ? ` · ${l.validation.par}` : ''}</Pill> : m.needsValidation ? <Pill tone="warn">{L('To validate', 'À valider')}</Pill> : <Pill>{L('Received', 'Reçu')}</Pill>}
           </div>
         </header>
         {m.rows.length > 0 && <dl className="dd-rows">{m.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
         {m.yesNo && <div className="dd-checks">{m.yesNo.map((c) => <span key={c.label} className={c.ok ? 'ok' : 'ko'}>{c.ok ? <Check size={13} /> : <X size={13} />} {c.label}</span>)}</div>}
         {l.photos.length > 0 && (
-          <div className="dd-photos">{l.photos.map((_, i) => { const u = urls[photoKey(l._id, i)]; return u ? <button key={i} type="button" onClick={() => onPhoto(photoKey(l._id, i))} aria-label={L('Open photo', 'Ouvrir la photo')}><img src={u} alt="" loading="lazy" /></button> : <div key={i} className="dd-ph-wait"><Spinner /></div>; })}</div>
+          <div className="dd-photos">{l.photos.map((_, i) => { const u = urls[photoKey(l._id, i)]; return u ? <button key={i} type="button" onClick={() => onPhoto(photoKey(l._id, i))} aria-label={`${L('Open photo', 'Ouvrir la photo')} ${photoLabel(l, i)}`.trim()}><img src={u} alt="" loading="lazy" />{photoLabel(l, i) && <span className="dd-ph-name">{photoLabel(l, i)}</span>}</button> : <div key={i} className="dd-ph-wait"><Spinner /></div>; })}</div>
         )}
         {m.links.length > 0 && <div className="dd-links">{m.links.map((k) => (k.kind === 'panne' ? <Link key={k.id} to="/pannes" className="dd-link"><Siren size={14} /> {L('Breakdown opened on the truck', 'Panne ouverte sur le camion')} <ExternalLink size={12} /></Link> : <span key={k.id} className="dd-link"><Fuel size={14} /> {L('Booked as a fuel purchase', 'Enregistré comme achat de gasoil')}</span>))}</div>}
         {(l.commentaires || []).length > 0 && <ul className="dd-comments">{l.commentaires.map((c, i) => <li key={i}><MessageSquare size={13} /><div><strong>{c.par}</strong> <span>{fmtDateTime(c.at)}</span><p>{c.texte}</p></div></li>)}</ul>}
@@ -88,7 +89,7 @@ export function DriverDayPage({ canWrite }) {
   const urls = usePhotos(logs);
   const counts = useMemo(() => countByCat(logs || []), [logs]);
   const shown = useMemo(() => filterLogs(logs || [], { cats, onlyPending: pending, onlyPhotos: withPhotos, query }), [logs, cats, pending, withPhotos, query]);
-  const wall = useMemo(() => (logs || []).flatMap((l) => l.photos.map((_, i) => ({ key: photoKey(l._id, i), caption: `${l.heure || ''} · ${describeLog(l).title}` }))).filter((p) => urls[p.key]).map((p) => ({ ...p, url: urls[p.key] })), [logs, urls]);
+  const wall = useMemo(() => (logs || []).flatMap((l) => l.photos.map((_, i) => ({ key: photoKey(l._id, i), caption: [l.heure, describeLog(l).title, photoLabel(l, i)].filter(Boolean).join(' · ') }))).filter((p) => urls[p.key]).map((p) => ({ ...p, url: urls[p.key] })), [logs, urls]);
   const toValidate = (logs || []).filter((l) => !l.valide && describeLog(l).needsValidation);
   const toggleCat = (c) => setCats((s) => { const n = new Set(s); n.has(c) ? n.delete(c) : n.add(c); return n; });
   const validate = async (l) => {

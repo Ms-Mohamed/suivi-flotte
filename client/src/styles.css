@@ -409,6 +409,7 @@ input[type=date]{background:var(--card);border:1px solid var(--line);border-radi
 .page-tab[aria-selected]{cursor:pointer;border:0;background:none;font:inherit}
 .photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
 .photo-grid img{width:100%;border-radius:8px;object-fit:cover}
+.photo-grid figure{margin:0}.photo-grid figcaption{margin-top:4px;font-size:13px;font-weight:600;text-align:center}
 
 /* ---------- Application chauffeurs (mobile) ---------- */
 .driver-app{min-height:100vh;background:var(--bg,#f6f7f9)}
@@ -487,6 +488,7 @@ input[type=date]{background:var(--card);border:1px solid var(--line);border-radi
 .dd-checks .ok{background:var(--pos-bg);color:var(--pos)}.dd-checks .ko{background:var(--neg-bg);color:var(--neg)}
 .dd-photos{display:flex;gap:10px;flex-wrap:wrap}
 .dd-photos button,.dd-ph-wait{width:150px;height:150px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--hover);padding:0;cursor:zoom-in;display:grid;place-items:center}
+.dd-photos button{position:relative}.dd-ph-name{position:absolute;inset:auto 0 0 0;padding:5px 8px;background:rgba(11,18,32,.72);color:#fff;font-size:12.5px;font-weight:600;text-align:center}
 .dd-photos img{width:100%;height:100%;object-fit:cover;transition:transform .2s}.dd-photos button:hover img{transform:scale(1.05)}
 .dd-links{display:flex;gap:10px;flex-wrap:wrap}.dd-link{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:650;color:var(--brand-ink);background:var(--brand-soft);padding:5px 11px;border-radius:99px;text-decoration:none}
 .dd-comments{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}

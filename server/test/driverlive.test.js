@@ -7,7 +7,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import mongoose from 'mongoose';
 import { boot, close } from './helpers.js';
-import { DriverLog } from '../src/biz/models.js';
+import { DriverLog, Mission } from '../src/biz/models.js';
 import { getSettings } from '../src/models.js';
 import { localDate } from '../../shared/calc.js';
 
@@ -51,6 +51,7 @@ test('one dossier, two drivers: each sees its own leg, the leg count and the oth
   assert.deepEqual(n.autres.map((x) => [x.leg, x.chauffeur, x.depart, x.arrivee, x.tel]), [[2, 'Karim International', 'Tanger Med', 'Madrid', '+212600000001']]);
   const i = ok(await get('driver/me', INT)).missions[0];
   assert.equal(i.leg, 2); assert.equal(i.legs, 2); assert.equal(i.avance, 2000);
+  assert.deepEqual([n.type, i.type], ['maroc', 'mixte'], 'the phone knows who is national');
   assert.equal(i.autres[0].chauffeur, 'Hassan National'); assert.equal(i.autres[0].leg, 1);
   assert.equal(i.trajets.length, 1, 'a driver only gets its own legs in "trajets"');
 });
@@ -92,6 +93,22 @@ test('existing log types keep working and a photo still attaches to an event', a
   const withPhoto = ok(await upload(`driver/logs/${ev._id}/photos`, JPG, 'sos.jpg', INT));
   assert.equal(withPhoto.photos.length, 1);
   assert.equal((await post('driver/logs', { type: 'debut', km: 0 }, INT)).status, 400);
+});
+
+test('a national driver arriving at the port on export ends his trip in Tanger Med by himself; cancelling the entry takes it back', async () => {
+  const demain = new Date(Date.parse(`${today}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+  const creer = async (trajet) => ok(await post('missions', { client: dossier.client?._id || dossier.client, dateMission: today, mode: 'km', prixKm: 12, tva: 20, statut: 'en_cours', truck: t1, trajets: [{ truck: t1, chauffeur: empNat, depart: 'Casablanca', dateDepart: today, avanceMode: 'especes', ...trajet }] }, S), 201)._id;
+  const arrive = async (mission, sens) => ok(await post('driver/logs', { type: 'evenement', action: 'port', mission, data: { sens, port: 'Tanger Med' } }, NAT), 201)._id;
+  const lire = async (id) => { const m = await Mission.findById(id).lean(); return [m.trajets[0].arrivee, m.trajets[0].dateArrivee || '', m.villeDecharge]; };
+  const a = await creer({ zone: 'maroc' });
+  await arrive(a, 'Import'); assert.deepEqual(await lire(a), ['', '', ''], 'import: he starts from the port');
+  const log = await arrive(a, 'Export'); assert.deepEqual(await lire(a), ['Tanger Med', today, 'Tanger Med']);
+  await arrive(a, 'Export'); assert.deepEqual(await lire(a), ['Tanger Med', today, 'Tanger Med'], 'sent twice: nothing changes');
+  ok(await request(app).delete(`/api/driver/logs/${log}`).set(NAT)); assert.deepEqual(await lire(a), ['', '', ''], 'cancelled');
+  const b = await creer({ arrivee: 'Fès' }); await arrive(b, 'Export'); assert.deepEqual(await lire(b), ['Fès', '', 'Fès'], 'another destination chosen by the office is kept');
+  const c = await creer({ zone: 'mixte' }); await arrive(c, 'Export'); assert.deepEqual(await lire(c), ['', '', ''], 'not a national trip');
+  const d = await creer({ zone: 'maroc', dateDepart: demain }); await arrive(d, 'Export'); assert.deepEqual(await lire(d), ['Tanger Med', '', 'Tanger Med'], 'never an arrival before the departure');
+  await Mission.deleteMany({ _id: { $in: [a, b, c, d] } });
 });
 
 test('a driver can cancel a recent entry (and its photos), but not a validated, old or foreign one', async () => {

@@ -5,6 +5,8 @@ import { num, r2 } from './doc.js';
 export const TARIFS_JOUR = { jourMarocMad: 200, jourEtrangerEur: 30 };
 export const PRIX_KM_CLIENT_EUR = 12;
 export const ZONES = ['maroc', 'etranger'];
+/** Type de chauffeur choisi sur un trajet : national, international, ou les deux (part du Maroc et finit à l'étranger). */
+export const TYPES_CHAUFFEUR = [...ZONES, 'mixte'];
 /** Au-delà, un dossier est signalé au bureau (dossier oublié « en cours » ?). */
 export const DOSSIER_LONG_JOURS = 14;
 
@@ -13,8 +15,20 @@ const VILLES_MAROC = ['tanger', 'tangier', 'tanja', 'casa', 'rabat', 'sale', 'ke
   'guelmim', 'tiznit', 'temara', 'skhirat', 'khemisset', 'sidi kacem', 'sidi slimane', 'fnideq', 'mdiq', 'melloussa', 'gzenaya', 'ksar sghir', 'maroc', 'morocco'];
 const simple = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
 const auMaroc = (ville) => { const v = ` ${simple(ville)} `; return v.trim() === '' || VILLES_MAROC.some((m) => v.includes(` ${m} `) || (m === 'casa' && v.includes(' casablanca '))); };
-/** Zone d'un trajet : choisie au bureau, sinon déduite des villes (une ville hors du Maroc suffit pour « étranger »). */
-export const zoneTrajet = (t = {}) => (ZONES.includes(t.zone) ? t.zone : auMaroc(t.depart) && auMaroc(t.arrivee) ? 'maroc' : 'etranger');
+/** Zone payée d'un trajet : choisie au bureau, sinon déduite des villes (une ville hors du Maroc suffit pour « étranger »). « mixte » : étranger, affiné jour par jour avec les relevés du téléphone. */
+export const zoneTrajet = (t = {}) => (t.zone === 'mixte' ? 'etranger' : ZONES.includes(t.zone) ? t.zone : auMaroc(t.depart) && auMaroc(t.arrivee) ? 'maroc' : 'etranger');
+/** Type de chauffeur d'un trajet : choisi au bureau, sinon déduit des villes. Villes inconnues : « mixte », le téléphone montre alors toutes les questions. */
+export function typeTrajet(t = {}) {
+  if (TYPES_CHAUFFEUR.includes(t.zone)) return t.zone;
+  if (!simple(t.depart) || !simple(t.arrivee)) return 'mixte';
+  const d = auMaroc(t.depart), a = auMaroc(t.arrivee);
+  return d && a ? 'maroc' : d || a ? 'mixte' : 'etranger';
+}
+/** Type d'un chauffeur sur tous ses trajets d'un dossier. */
+export function typeChauffeur(trajets = []) {
+  const types = new Set(trajets.map(typeTrajet));
+  return types.size === 1 ? [...types][0] : 'mixte';
+}
 
 const idDe = (v) => String(v?._id ?? v ?? '');
 const plusUn = (d) => new Date(Date.parse(`${d}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
@@ -23,8 +37,9 @@ const max = (a, b) => (a > b ? a : b);
 /** Ce qu'un relevé du téléphone dit de l'endroit : sortie / retour (bateau), dehors ou maroc (lieu, port). */
 function indice(l) {
   const d = l.data || {};
-  if (l.action === 'bateau') return /^export/i.test(d.sens || '') ? 'sortie' : /^import/i.test(d.sens || '') ? 'retour' : '';
-  const lieu = simple(`${d.lieu || ''} ${d.port || ''}`);
+  // Le billet du bateau est envoyé avec l'arrivée au port (d.bateau) ; « bateau » seul : anciennes versions du téléphone.
+  if (l.action === 'bateau' || (l.action === 'port' && d.bateau === true)) return /^export/i.test(d.sens || '') ? 'sortie' : /^import/i.test(d.sens || '') ? 'retour' : '';
+  const lieu = simple(`${d.lieu || ''} ${d.port || ''} ${d.pays || ''}`);
   if (/algeciras|etranger/.test(lieu)) return 'dehors';
   return /tanger|maroc/.test(lieu) ? 'maroc' : '';
 }

@@ -53,3 +53,11 @@ test('dates outside the period, cancelled dossiers and draft purchases are ignor
   assert.equal(r.totals.total, 0);
   assert.deepEqual(Object.keys(r.lignes), CATEGORIES_COUTS);
 });
+
+test('a déplacement price counts like an expense: once validated, and not again when it is in the dossier', () => {
+  const dep = (over) => ({ action: 'deplacement', valide: true, date: '2026-12-06', montant: 100, data: { devise: 'dh' }, ...over });
+  const total = (logs) => run({ logs }).totals.deplacement;
+  assert.equal(total([dep()]) - total([]), 100);
+  assert.equal(total([dep({ data: { imputeDossier: true } })]) - total([]), 0);
+  assert.equal(run({ logs: [dep({ valide: false })] }).attente.nb, 1);
+});

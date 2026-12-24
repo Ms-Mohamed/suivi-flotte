@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeLog, filterLogs, countByCat } from './driverDescribe.js';
+import { describeLog, filterLogs, countByCat, photoLabel } from './driverDescribe.js';
 
 const base = { _id: 'a', photos: [], data: {}, valide: false, checklist: {} };
 const rowMap = (m) => Object.fromEntries(m.rows);
@@ -40,7 +40,7 @@ test('handover, weighing and delivery are readable, not raw key: value', () => {
 });
 
 test('every action the phone app can send gets a title (none falls back to the raw code)', () => {
-  const actions = ['bateau', 'port', 'client_arr', 'client_dep', 'douane_arr', 'douane_dep', 'poids', 'reservoir', 'passation', 'remorque', 'camion'];
+  const actions = ['bateau', 'port', 'client_arr', 'client_dep', 'client_charge', 'douane_arr', 'douane_dep', 'poids', 'reservoir', 'passation', 'remorque', 'camion'];
   for (const a of actions) assert.notEqual(describeLog({ ...base, type: 'evenement', action: a }).title, a, a);
 });
 
@@ -55,4 +55,26 @@ test('filters: by category, pending only, photos only, text search; counts per c
   assert.deepEqual(filterLogs(logs, { onlyPhotos: true }).map((l) => l._id), ['1']);
   assert.deepEqual(filterLogs(logs, { onlyPending: true }).map((l) => l._id), ['1', '3']);
   assert.deepEqual(filterLogs(logs, { query: 'retard' }).map((l) => l._id), ['3']);
+});
+
+test('each photo carries its name; a refused photo does not shift the next ones', () => {
+  const l = { ...base, type: 'debut', data: { photos: ['Camion', 'Remorque', 'Problème'] }, photos: [{ nom: 'c-abc-x1-1.jpg' }, { nom: 'c-abc-x1-3.jpg' }] };
+  assert.match(photoLabel(l, 0), /Truck|Camion/);
+  assert.match(photoLabel(l, 1), /Problem/, 'photo 2 was refused: the second stored photo is the third one taken');
+  assert.equal(photoLabel({ ...base, photos: [{ nom: 'old.jpg' }] }, 0), '', 'entries sent by older phones have no names');
+});
+
+test('the office sees which photos the driver skipped', () => {
+  const m = describeLog({ ...base, type: 'evenement', action: 'port', data: { sens: 'Export', port: 'Tanger Med', photos: ['CMR'], manquantes: ['Plomb / scellé'] } });
+  assert.ok(m.rows.some(([k, v]) => /Missing|manquantes/.test(k) && /Seal|scellé/.test(v)));
+});
+
+test('a déplacement is readable, shows its price and waits for validation; a free one or an arrival does not', () => {
+  const data = { etape: 'depart', but: 'Je rentre chez moi', de: 'Madrid', vers: 'Tanger', moyen: 'Bus / train', devise: 'eur', ts: 1, dossier: 'D-1' };
+  const m = describeLog({ ...base, type: 'evenement', action: 'deplacement', montant: 45, data });
+  assert.equal(m.cat, 'cost'); assert.equal(m.needsValidation, true); assert.match(m.title, /placement|Travel/);
+  const v = Object.values(rowMap(m)).join(' | '); assert.match(v, /Madrid → Tanger/); assert.match(v, /45.*€/); assert.match(v, /Bus/); assert.match(v, /D-1/);
+  assert.equal(describeLog({ ...base, type: 'evenement', action: 'deplacement', montant: 0, data }).needsValidation, false);
+  const a = describeLog({ ...base, type: 'evenement', action: 'deplacement', montant: 0, data: { ...data, etape: 'arrivee', minutes: 95 } });
+  assert.equal(a.needsValidation, false); assert.match(Object.values(rowMap(a)).join(' | '), /1 h 35/);
 });
